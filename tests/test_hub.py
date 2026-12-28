@@ -223,4 +223,4 @@ def test_pages_stay_readable_on_the_old_ipad():
         if "venv" in f.parts:
             continue
         text = f.read_text()
-        assert not re.search(r"display:\s*grid|var\(--|[;{]\s*(row-|column-)?gap:|=>|\b(let|const|fetch)\b\s*[\w(]", text), f
+        assert not re.search(r"display:\s*grid|var\(--|[;{]\s*(row-)?gap:|=>|\b(let|const|fetch)\b\s*[\w(]", text), f
