@@ -141,6 +141,25 @@ def lme_page(rows):
     return "<table>" + head + "".join(f"<tr><td>{d}</td><td><b>{v}</b></td><td>1.00</td><td>5</td></tr>" for d, v in rows) + "</table>"
 
 
+def test_price_routes(monkeypatch):
+    p = stocks.sources
+
+    def fail(e):
+        def f(_):
+            raise e
+        return f
+    good, busy = {"bars": [1]}, RuntimeError("429")
+    for first, second, want in ((lambda s: good, fail(busy), good), (fail(ImportError()), lambda s: good, good),
+                                (fail(p.NotFound()), fail(busy), p.NotFound), (fail(busy), fail(p.NotFound()), p.NotFound), (fail(busy), fail(busy), RuntimeError)):
+        monkeypatch.setattr(p, "from_yfinance", first)
+        monkeypatch.setattr(p, "from_yahoo", second)
+        if want is good:
+            assert p.fetch("X") is good
+        else:
+            with pytest.raises(want):
+                p.fetch("X")
+
+
 def test_metals(c, monkeypatch):
     f = metals.feeds
     assert f.parse_lme(lme_page([("24. December 2026", "2,657.00"), ("23. December 2026", "2,770.00"), ("4. May 2026", "-")])) == \

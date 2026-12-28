@@ -33,10 +33,10 @@ def stock(get, symbol):
 
 
 check("Bank of Canada", inflation)
-check("Yahoo, AAPL", lambda: stock(sources.from_yahoo, "AAPL"))
-check("Yahoo, SHOP.TO", lambda: stock(sources.from_yahoo, "SHOP.TO"))
-check("yfinance backup, AAPL", lambda: stock(sources.from_yfinance, "AAPL"))
+check("Yahoo direct (fallback), AAPL", lambda: stock(sources.from_yahoo, "AAPL"))
+check("Yahoo direct (fallback), SHOP.TO", lambda: stock(sources.from_yahoo, "SHOP.TO"))
+check("yfinance, AAPL", lambda: stock(sources.from_yfinance, "AAPL"))
 for name, fetch in feeds.FEEDS.values():
-    check(name, lambda: "{1:,.4g} on {0}".format(*fetch()[-1]))
-print("\nStocks need only one of Yahoo or yfinance to work." if bad else "\nEverything answered.")
+    check(name, lambda: "{1:,.2f} on {0}".format(*fetch()[-1]))
+print("\nIf yfinance is OK, a failed Yahoo direct line doesn't matter." if bad else "\nEverything answered.")
 sys.exit(bool(bad))

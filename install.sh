@@ -16,8 +16,8 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || { echo "This nee
 [ -x venv/bin/python ] || python3 -m venv venv
 venv/bin/pip install --quiet --upgrade pip
 venv/bin/pip install --quiet -r requirements.txt
-# A second way to get stock prices. The hub works without it, so carry on if this machine can't install it.
-venv/bin/pip install --quiet yfinance || echo "Skipped the backup price source (yfinance). Everything else works."
+# The more reliable way to get stock prices. There is a fallback, so carry on if this machine can't install it.
+venv/bin/pip install --quiet yfinance || echo "Couldn't install yfinance. Stock and New York metal prices will use a less reliable route."
 mkdir -p data && chmod 700 data
 venv/bin/python -m hub.auth --if-missing
 

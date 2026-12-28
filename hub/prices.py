@@ -1,7 +1,8 @@
 """Where prices come from. To use another source, change fetch() to return the same thing.
 
-Yahoo's chart feed is free and needs no key, but it isn't an official service and can change or
-turn requests away. If it does, yfinance (installed when the machine can) is tried next.
+Prices are Yahoo's. They are free and need no key, but it isn't an official service and can change.
+yfinance goes first, because Yahoo often turns plain requests away with "429 Too Many Requests".
+The plain request is the fallback, for machines that can't install yfinance.
 """
 import json
 import urllib.error
@@ -47,7 +48,7 @@ def from_yfinance(symbol):
     t = yfinance.Ticker(symbol)
     h = t.history(period="1y", auto_adjust=False)
     if h.empty:
-        raise RuntimeError("yfinance had no prices")
+        raise NotFound(f"no prices for {symbol}")
     m = t.history_metadata or {}
     bars = [(d.date().isoformat(), float(c), int(v or 0)) for d, c, v in zip(h.index, h["Close"], h["Volume"]) if c == c]
     return dict(name=m.get("longName") or m.get("shortName") or symbol, currency=m.get("currency") or "", bars=bars)
@@ -56,11 +57,12 @@ def from_yfinance(symbol):
 def fetch(symbol):
     """-> {"name", "currency", "bars": [(day, close, volume), ...] oldest first}"""
     try:
+        return from_yfinance(symbol)
+    except Exception as e:
+        first = e
+    try:
         return from_yahoo(symbol)
     except NotFound:
         raise
-    except Exception as first:
-        try:
-            return from_yfinance(symbol)
-        except Exception:
-            raise first from None
+    except Exception:
+        raise first from None
