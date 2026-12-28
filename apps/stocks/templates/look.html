@@ -1,0 +1,2 @@
+<ul class="look">{% for r in list %}<li><b>{{ r.symbol }}</b> {{ r.name }}<br>{{ r.why|join(". ") }}. <small>{{ r.close|price }} {{ r.currency }} on {{ r.day|day }}</small></li>
+{% endfor %}</ul>

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="title">{{ flag(app.title) }}<h1>{{ app.title }}</h1></div>
+<div class="panel"><form method="post" action="/{{ app.id }}/add"><div class="field"><label>Note<input type="text" name="text"></label></div><button class="go">Add</button></form></div>
+<table>{% for n in notes %}<tr><td>{{ n.text }}</td><td>{{ n.at|day }}</td></tr>{% endfor %}</table>
+{% endblock %}

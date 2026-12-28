@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Your apps</h1>
+{% for name, error in broken.items() %}<p class="msg bad"><b>{{ name }}</b> didn't load. {{ error }}</p>{% endfor %}
+{% for f in failing %}<p class="msg bad"><b>{{ f.title }}</b>: the last scheduled update failed. {{ f.error }}</p>{% endfor %}
+<div class="tiles">
+{% for a in apps %}<a class="tile" href="/{{ a.id }}/">{{ flag(a.title, 56) }}<span><b>{{ a.title }}</b><small>{{ a.blurb }}</small></span></a>
+{% endfor %}
+</div>
+<p class="hint">To add an app, copy <code>apps/_template</code> to a new folder in <code>apps</code> and restart the hub.</p>
+<form method="post" action="/logout"><button class="quiet">Log out on this device</button></form>
+{% endblock %}

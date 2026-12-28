@@ -1,0 +1,5 @@
+<div class="top"><span class="date">{{ date }}</span><span class="clock">{{ clock }}</span></div>
+<div class="cards">
+{% for a, html in cards %}<div class="slot"><a class="card" href="/{{ a.id }}/?back={{ s.slug }}"><span class="name">{{ flag(a.title, 30) }}{{ a.title }}</span>{{ html }}</a></div>
+{% else %}<p>No cards on this screen yet. Pick some on the Screens page.</p>{% endfor %}
+</div>

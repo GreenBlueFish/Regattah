@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="title">{{ flag(app.title) }}<h1>{{ app.title }}</h1></div>
+{% if rows %}
+<h2>Worth a look</h2>
+{% if list %}{% include "look.html" %}{% else %}<p>Nothing you follow stands out right now.</p>{% endif %}
+<p class="hint">A stock is listed when it moves 3% in a day or 7% in five, sets a one-year high or low, or trades twice its usual volume. It's a prompt to go and read, not advice to buy or sell.</p>
+<h2 style="margin-top:26px">Everything you follow</h2>
+<table><tr><th>Stock</th><th class="wide">Last 3 months</th><th>Price</th><th>Day</th><th>5 days</th><th class="wide">Month</th></tr>
+{% for r in rows %}<tr><td><b>{{ r.symbol }}</b><small>{{ r.name }}</small>{% if r.error %}<small class="dn">Last update failed</small>{% endif %}</td>
+{% if r.close %}<td class="wide"><svg width="110" height="30" viewBox="-2 0 104 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ r.spark }}" fill="none" stroke="#0b56a0" stroke-width="1.8"/></svg></td><td>{{ r.close|price }}<small>{{ r.currency }}</small></td>
+{% for v, c in ((r.d1, ""), (r.d5, ""), (r.d21, "wide")) %}<td class="{{ c }} {{ "" if v is none else "dn" if v < 0 else "up" }}">{{ "–" if v is none else v|pct }}</td>{% endfor %}
+{% else %}<td colspan="5">No prices yet</td>{% endif %}</tr>{% endfor %}</table>
+<form method="post" action="/stocks/refresh" style="margin:16px 0 26px"><button>Update prices now</button></form>
+{% else %}<p>Add the tickers you want to follow. Prices update at 7:30 every weekday morning.</p>{% endif %}
+<div class="panel"><h2>Follow a stock</h2><form method="post" action="/stocks/add"><div class="field"><label>Tickers, separated by commas<input type="text" name="symbols" autocapitalize="characters" autocomplete="off" autocorrect="off" placeholder="AAPL, SHOP.TO"></label></div><button class="go">Follow</button></form>
+<p class="hint" style="margin:12px 0 0">Toronto stocks end in .TO.</p>
+{% if rows %}<details style="margin-top:12px"><summary>Stop following a stock</summary>{% for r in rows %}<form method="post" action="/stocks/remove" style="padding:7px 0"><input type="hidden" name="symbol" value="{{ r.symbol }}"><button class="quiet">Remove {{ r.symbol }}</button></form>{% endfor %}</details>{% endif %}</div>
+{% if days %}<h2>Past mornings</h2><p>{% for d in days %}<a href="/stocks/morning/{{ d }}">{{ d|day }}</a>{% if not loop.last %} &nbsp; {% endif %}{% endfor %}</p>{% endif %}
+{% endblock %}

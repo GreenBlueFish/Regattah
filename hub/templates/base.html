@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{{ app.title if app else "Regattah" }}{% endblock %}</title>
+<link rel="stylesheet" href="/static/hub.css?v={{ version }}">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/static/icon.png"><link rel="icon" href="/static/icon.png">
+<meta name="theme-color" content="#0e2a3f">
+</head><body>
+<div class="bar"><div class="w"><a class="home" href="/">Regattah</a><a href="/screens">Screens</a><a id="back" href="#" hidden>Back to screen</a></div></div>
+{% block head %}{% endblock %}
+<div class="w main">
+{% if msg %}<p class="msg" role="status">{{ msg }}</p>{% endif %}
+{% block body %}{% endblock %}
+</div>
+<script>
+// Opened by tapping a card on a wall screen? Offer a way back, and go back after 3 idle minutes.
+(function () {
+  var m = /[?&]back=([a-z0-9-]+)/.exec(location.search), s = m && m[1];
+  try { if (s) sessionStorage.setItem('back', s); else s = sessionStorage.getItem('back'); } catch (e) {}
+  if (!s) return;
+  var url = '/screen/' + s, link = document.getElementById('back'), t;
+  link.href = url; link.removeAttribute('hidden');
+  function reset() { clearTimeout(t); t = setTimeout(function () { location.href = url; }, 180000); }
+  ['touchstart', 'mousedown', 'mousemove', 'keydown', 'scroll'].forEach(function (e) { window.addEventListener(e, reset); });
+  reset();
+})();
+</script>
+</body></html>

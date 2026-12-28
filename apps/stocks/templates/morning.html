@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% block body %}<div class="title">{{ flag(app.title) }}<h1>Morning of {{ day|day }}</h1></div>
+{% if list %}{% include "look.html" %}{% else %}<p>Nothing you follow stood out that morning.</p>{% endif %}
+<p><a href="/stocks/">All stocks</a></p>{% endblock %}

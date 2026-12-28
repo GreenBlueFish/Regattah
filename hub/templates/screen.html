@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>{{ s.title }}</title>
+<link rel="stylesheet" href="/static/screen.css?v={{ version }}"><link rel="apple-touch-icon" href="/static/icon.png"><link rel="icon" href="/static/icon.png">
+<noscript><meta http-equiv="refresh" content="{{ s.seconds }}"></noscript>
+</head><body class="{{ s.theme }}">
+<div id="part">{% include "screen_part.html" %}</div>
+<p id="lost" hidden></p>
+<script>
+// Old-browser JavaScript on purpose: this has to run in Safari on a 2012 iPad.
+(function () {
+  var version = '{{ version }}', last = new Date(), every = {{ s.seconds }} * 1000;
+  var part = document.getElementById('part'), lost = document.getElementById('lost');
+  function fail() {
+    var h = last.getHours(), m = last.getMinutes();
+    lost.textContent = 'Can\'t reach the hub. Showing what it had at ' + (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' am.' : ' pm.');
+    lost.removeAttribute('hidden');
+  }
+  function update() {
+    var x = new XMLHttpRequest();
+    x.open('GET', location.pathname + '?part=1&t=' + new Date().getTime());
+    x.timeout = 20000;
+    x.onload = function () {
+      if (x.status === 401) return location.reload();
+      if (x.status !== 200) return fail();
+      if (x.getResponseHeader('X-Hub-Version') !== version) return location.reload();
+      part.innerHTML = x.responseText; last = new Date(); lost.setAttribute('hidden', '');
+    };
+    x.onerror = x.ontimeout = fail;
+    x.send();
+  }
+  // The clock ticks on its own between updates.
+  setInterval(function () {
+    var c = part.querySelector('.clock'), d = new Date(), m = d.getMinutes(), h = d.getHours();
+    if (c) c.textContent = (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' am' : ' pm');
+  }, 5000);
+  setInterval(update, every);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) update(); });
+})();
+</script>
+</body></html>

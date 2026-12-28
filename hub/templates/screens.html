@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Screens{% endblock %}
+{% macro fields(s) %}
+<div class="field"><b class="lab">Cards</b>
+<label class="ck"><input type="checkbox" name="all" value="1"{% if "*" in s.cards %} checked{% endif %}> Every app, including new ones (untick to choose below)</label>
+{% for a in apps %}<label class="ck"><input type="checkbox" name="cards" value="{{ a.id }}"{% if a.id in s.cards %} checked{% endif %}> {{ a.title }}</label>{% endfor %}</div>
+<div class="field two"><label>Updates every<select name="seconds">{% for v, t in ((60, "minute"), (300, "5 minutes"), (900, "15 minutes")) %}<option value="{{ v }}"{% if s.seconds == v %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+<label>Colours<select name="theme"><option value="dark">Dark</option><option value="light"{% if s.theme == "light" %} selected{% endif %}>Light</option></select></label></div>
+{% endmacro %}
+{% block body %}
+<h1>Screens</h1>
+<p class="lead">A screen is a page you leave open on a tablet or laptop. It updates by itself. Tap a card on it to open that app.</p>
+{% for s in screens %}
+<div class="panel"><h2>{{ s.title }}</h2><p><a href="/screen/{{ s.slug }}">http://{{ host }}/screen/{{ s.slug }}</a></p>
+<form method="post" action="/screens"><input type="hidden" name="slug" value="{{ s.slug }}"><input type="hidden" name="title" value="{{ s.title }}">
+{{ fields(s) }}<button class="go">Save {{ s.title }}</button></form>
+<form method="post" action="/screens/delete"><input type="hidden" name="slug" value="{{ s.slug }}"><button class="quiet">Remove this screen</button></form></div>
+{% endfor %}
+<div class="panel"><h2>Add a screen</h2><form method="post" action="/screens">
+<div class="field"><label>Name<input name="title" maxlength="40" placeholder="Kitchen tablet" required></label></div>
+{{ fields({"cards": ["*"], "seconds": 300, "theme": "dark"}) }}<button class="go">Add screen</button></form></div>
+{% endblock %}

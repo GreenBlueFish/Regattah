@@ -1,0 +1,5 @@
+# Your balances and tickers live in data/. This repo is public, so they stay out of it.
+data/
+venv/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,4 @@
+{% if rows %}<p>{% if count %}{{ count }} worth a look{% else %}Nothing stands out{% endif %}</p>
+<table>{% for r in rows %}<tr><td>{{ r.symbol }}{% if r.why %}<small>{{ r.why[0] }}</small>{% endif %}</td><td>{{ r.close|price if r.close else "–" }}</td><td class="{{ "" if r.d1 is none else "dn" if r.d1 < 0 else "up" }}">{{ "–" if r.d1 is none else r.d1|pct }}</td></tr>{% endfor %}</table>
+{% if more %}<p><small>and {{ more }} more</small></p>{% endif %}
+{% else %}<p>No stocks yet. Tap to add some.</p>{% endif %}

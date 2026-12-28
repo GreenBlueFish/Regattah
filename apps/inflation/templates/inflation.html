@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="title">{{ flag(app.title) }}<h1>{{ app.title }}</h1></div>
+<p class="big">{{ balance|cash }}</p>
+<p>{% if not has %}Type in what you have below and it starts tracking.{% elif last %}{{ last.month|mon }} prices {{ "fell" if last.rate < 0 else "rose" }} {{ last.rate|abs|pct }}, which changed your balance by {{ last.change|sign }}.{% else %}Your first inflation update comes with the next figure.{% endif %}</p>
+<div class="figs"><div><b>{{ put_in|cash if has else "–" }}</b><small>you put in, less what you took out</small></div><div><b>{{ infl|sign if has else "–" }}</b><small>added by inflation</small></div><div><b>{{ year|pct }}</b><small>inflation, 12 months to {{ latest|mon(true) }}</small></div></div>
+<form method="post" action="/inflation/check"><p>{{ next }} <button class="quiet">Check now</button></p></form>
+
+<div class="panel" id="form"><h2>{{ "Edit entry" if edit else "Add or take out" if has else "What do you have?" }}</h2>
+{% if err %}<p class="err" role="alert">{{ err }}</p>{% endif %}
+<form method="post" action="/inflation/save">{% if edit %}<input type="hidden" name="id" value="{{ edit }}">{% endif %}
+{% if has or edit %}<fieldset class="modes">{% for k, t in (("in", "Put in"), ("out", "Take out"), ("set", "Set total")) %}<label><input type="radio" name="kind" value="{{ k }}"{% if form.kind == k %} checked{% endif %}>{{ t }}</label>{% endfor %}</fieldset>{% endif %}
+<div class="field"><label>Amount in dollars<input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="{{ form.amount }}"></label></div>
+<div class="field two"><label>Date<input type="date" name="date" min="{{ min }}" max="{{ max }}" value="{{ form.date }}"></label><label>Note, optional<input type="text" name="note" maxlength="80" autocomplete="off" value="{{ form.note }}"></label></div>
+<button class="go">{{ "Save changes" if edit else "Save" if has else "Start tracking" }}</button>{% if edit %} <a href="/inflation/">Cancel</a>{% endif %}</form>
+{% if edit %}<form method="post" action="/inflation/delete" style="margin-top:14px"><input type="hidden" name="id" value="{{ edit }}"><button class="quiet">Delete this entry</button></form>{% endif %}
+</div>
+
+{% if has %}<h2>History</h2>
+{% if chart %}<svg viewBox="0 0 800 180" width="100%" height="180" preserveAspectRatio="none" role="img" aria-label="Balance over time, from {{ chart.lo|cash }} to {{ chart.hi|cash }}"><path d="{{ chart.line }}V180H0Z" fill="#dce8f2"/><path d="{{ chart.line }}" fill="none" stroke="#0b56a0" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+<p class="hint">{{ chart.start }} to {{ chart.end }}. Low {{ chart.lo|cash }}, high {{ chart.hi|cash }}.</p>{% endif %}
+<table>{% for x in rows|reverse %}<tr><td>{% if x.month %}{{ x.month|mon }} inflation<small>Prices {{ "fell" if x.rate < 0 else "rose" }} {{ x.rate|abs|pct }}</small>{% else %}<b>{{ KINDS[x.entry.kind] }}{% if x.entry.note %}: {{ x.entry.note }}{% endif %}</b><small>{{ x.date|day }}, <a href="/inflation/?edit={{ x.entry.id }}#form">edit</a></small>{% endif %}</td><td class="{{ "dn" if x.change < 0 else "up" }}">{{ x.change|sign }}</td><td>{{ x.balance|cash }}</td></tr>
+{% endfor %}</table><p style="margin-top:12px"><a href="/inflation/export.csv">Download as CSV</a></p>{% endif %}
+
+<div class="panel" style="margin-top:26px"><h2>Bring over the phone app's history</h2><p>In the phone app, go to History and tap Copy as CSV. Paste it here. Entries that are already here are skipped.</p>
+<form method="post" action="/inflation/import"><div class="field"><label>CSV text<textarea name="text"></textarea></label></div>
+<label class="ck"><input type="checkbox" name="replace" value="1"> Delete what's here first and use only this</label>
+<button class="go">Import</button></form></div>
+
+<h2>Canadian inflation rates</h2>
+<table><tr><th>Month</th><th>Price index</th><th>Month change</th><th>12-month rate</th></tr>{% for m, v, a, b in table %}<tr><td>{{ m|mon(true) }}</td><td>{{ "%.1f"|format(v) }}</td><td>{{ a|pct }}</td><td>{{ b|pct }}</td></tr>{% endfor %}</table>
+{% if not all %}<p style="margin-top:12px"><a href="/inflation/?all=1">Show every month since 2017</a></p>{% endif %}
+<p class="hint">Source: Statistics Canada all-items Consumer Price Index, through the Bank of Canada. Money dated in a month gets that month's full change. When prices fall, the balance falls too.</p>
+{% endblock %}
