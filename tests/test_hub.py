@@ -10,7 +10,7 @@ os.environ["HUB_DATA"] = tempfile.mkdtemp()
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from apps import inflation, stocks  # noqa: E402
+from apps import inflation, metals, stocks  # noqa: E402
 from apps.inflation import cpi  # noqa: E402
 from hub import App, auth, main  # noqa: E402
 
@@ -29,7 +29,7 @@ def yahoo(closes, vols=None, name="Test Co"):
 
 @pytest.fixture
 def c(monkeypatch):
-    for a, tables in ((inflation.app, ("entries", "cpi")), (stocks.app, ("tickers", "bars", "mornings"))):
+    for a, tables in ((inflation.app, ("entries", "cpi")), (stocks.app, ("tickers", "bars", "mornings")), (metals.app, ("points", "status"))):
         with a.db() as con:
             for t in tables:
                 con.execute(f"DELETE FROM {t}")
@@ -136,6 +136,46 @@ def test_stocks(c, monkeypatch):
     assert "UP" not in {x["symbol"] for x in stocks.table()}
 
 
+def lme_page(rows):
+    head = "<tr><th>date</th><th>LME Cash-Settlement</th><th>3-month</th><th>stock</th></tr>"
+    return "<table>" + head + "".join(f"<tr><td>{d}</td><td><b>{v}</b></td><td>1.00</td><td>5</td></tr>" for d, v in rows) + "</table>"
+
+
+def test_metals(c, monkeypatch):
+    f = metals.feeds
+    assert f.parse_lme(lme_page([("24. December 2026", "2,657.00"), ("23. December 2026", "2,770.00"), ("4. May 2026", "-")])) == \
+        [("2026-12-23", 2770.0), ("2026-12-24", 2657.0)]
+    for t in ('/*x*/\nvar _x=([["2026-12-24","1","1","1","90400","5","5","5"]]);', 'var _x=([{"d":"2026-12-24","c":"90400"}]);'):
+        assert f.parse_shanghai(t) == [("2026-12-24", 90400.0)]
+    with pytest.raises(ValueError):
+        f.parse_lme("<html>moved</html>")
+    pts = {"cu_comex": 5.0, "al_comex": 3000, "al_midwest": .85, "al_europe": 300, "cu_lme": 11843, "al_lme": 2657, "cu_shanghai": 90400, "al_shanghai": 21000, "cny": 7.0}
+    fake = {k: (n, lambda k=k: [("2026-12-23", pts[k] * .9), ("2026-12-24", pts[k])]) for k, (n, _) in f.FEEDS.items()}
+    monkeypatch.setattr(f, "FEEDS", fake)
+    assert metals.update() == []
+    t = {m: {r["region"]: r for r in rows} for m, rows in metals.tables()}
+    assert round(t["Copper"]["North America"]["value"]) == round(5 * 2204.62262)
+    assert round(t["Aluminum"]["North America"]["value"]) == round(3000 + .85 * 2204.62262)
+    assert t["Aluminum"]["Europe"]["value"] == 2957
+    assert round(t["Copper"]["China"]["value"]) == round(90400 / 7)
+    assert t["Copper"]["South America"]["value"] == 11843
+    assert round(t["Copper"]["Europe"]["d1"], 4) == .1111
+    assert "$11,843" in c.get("/metals/").text and "$11,843" in c.get("/screen/ipad").text
+    fake["cu_lme"] = ("London copper", lambda: 1 / 0)  # one failing keeps its last figure and says so
+    r = c.post("/metals/refresh")
+    assert "except for: London copper" in r.text and "$11,843" in r.text
+    monkeypatch.setattr(f, "FEEDS", {k: (n, lambda: 1 / 0) for k, (n, _) in fake.items()})
+    with pytest.raises(RuntimeError):
+        metals.update()
+
+
+def test_metals_without_a_premium(c):
+    with metals.app.db() as con:
+        con.execute("INSERT INTO points VALUES('al_lme','2026-12-24',2657)")
+    r = c.get("/metals/").text
+    assert "European duty-paid premium isn&#39;t available" in r and "No price yet" in r
+
+
 def test_screens(c):
     c.post("/screens", data={"title": "Kitchen Tablet", "cards": ["stocks"], "seconds": "60", "theme": "light"})
     r = c.get("/screen/kitchen-tablet")
@@ -165,7 +205,7 @@ def test_failed_job_shows_on_home(c):
 
 def test_backup(c):
     main.backup()
-    assert {f.name for f in (Path(os.environ["HUB_DATA"]) / "backups").glob("*/*")} >= {"hub.db", "inflation.db", "stocks.db"}
+    assert {f.name for f in (Path(os.environ["HUB_DATA"]) / "backups").glob("*/*")} >= {"hub.db", "inflation.db", "metals.db", "stocks.db"}
 
 
 def test_template_app_works(c):

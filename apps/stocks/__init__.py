@@ -5,9 +5,7 @@ import re
 
 from fastapi import Form
 
-from hub import App, now, today
-
-from . import sources
+from hub import App, now, prices as sources, today
 
 log = logging.getLogger("stocks")
 app = App(__name__, "Stocks", "The tickers you follow, and a morning list", order=20)

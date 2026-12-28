@@ -1,0 +1,2 @@
+<table><tr><td><small>US$ a tonne</small></td>{% for r in tables[0][1] %}<td><small>{{ r.region }}</small></td>{% endfor %}</tr>
+{% for metal, rows in tables %}<tr><td>{{ metal }}</td>{% for r in rows %}<td>{{ r.value|tonne if r.value else "–" }}{% if r.value and r.d1 is not none %}<small class="{{ "dn" if r.d1 < 0 else "up" }}">{{ r.d1|pct }}</small>{% endif %}</td>{% endfor %}</tr>{% endfor %}</table>

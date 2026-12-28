@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from apps.inflation import cpi  # noqa: E402
-from apps.stocks import sources  # noqa: E402
+from apps.metals import feeds  # noqa: E402
+from hub import prices as sources  # noqa: E402
 
 bad = 0
 
@@ -35,5 +36,7 @@ check("Bank of Canada", inflation)
 check("Yahoo, AAPL", lambda: stock(sources.from_yahoo, "AAPL"))
 check("Yahoo, SHOP.TO", lambda: stock(sources.from_yahoo, "SHOP.TO"))
 check("yfinance backup, AAPL", lambda: stock(sources.from_yfinance, "AAPL"))
+for name, fetch in feeds.FEEDS.values():
+    check(name, lambda: "{1:,.4g} on {0}".format(*fetch()[-1]))
 print("\nStocks need only one of Yahoo or yfinance to work." if bad else "\nEverything answered.")
 sys.exit(bool(bad))

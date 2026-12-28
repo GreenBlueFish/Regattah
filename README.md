@@ -4,6 +4,7 @@ A small hub for a Raspberry Pi that runs little apps and shows them on wall scre
 
 - **Inflation balance**: money that grows with Canadian CPI. Same maths as the phone app, and it can import the phone app's history.
 - **Stocks**: the tickers you follow, and a list each weekday at 7:30 am of the ones that did something unusual.
+- **Metals**: copper and aluminum prices for North America, Europe, China and South America, updated five times each weekday.
 - **Screens**: pages to leave open on a tablet or laptop, like `/screen/ipad` and `/screen/yoga`.
 
 ## Install
@@ -61,7 +62,8 @@ Copy `apps/_template` to `apps/<name>`, change it, and run `sudo systemctl resta
 - **Password:** change it with `venv/bin/python -m hub.auth`. That logs every device out.
 - **Encryption:** on your Wi-Fi the hub is plain HTTP, so don't reuse a password from somewhere else. Over Tailscale the connection is encrypted.
 - **Data:** everything is in `data/`, which git ignores. Copies go to `data/backups/` each night and are kept for 14 days. They are on the same SD card, so copy that folder to another machine now and then.
-- **Stock prices** come from Yahoo's free feed, which isn't an official service and can stop working. The source is in one file, `apps/stocks/sources.py`.
+- **Stock prices** come from Yahoo's free feed, which isn't an official service and can stop working. The source is in one file, `hub/prices.py`.
+- **Metal prices** come from Yahoo (New York futures and the US and European aluminum premiums), Westmetall (London) and Sina (Shanghai). The last two are read from their websites and can break if those change. They are in `apps/metals/feeds.py`. South America shows the London price, because no free local price exists.
 - **Time zone** is America/Toronto. Set `HUB_TZ` in the service file to change it.
 - **Logs:** `journalctl -u regattah-hub -n 50`
 
