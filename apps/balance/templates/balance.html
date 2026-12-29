@@ -46,5 +46,5 @@
 {% endfor %}</table>
 {% if not all and shown|length > 36 %}<p style="margin-top:12px"><a href="/balance/?all=1">Show all {{ shown|length }} rows</a></p>{% endif %}
 {% endif %}
-<p class="hint" style="margin-top:18px">Interest is added on the 1st of every month: a twelfth of the yearly rate, on the balance at the end of the month. It doesn't matter which day of the month money went in or came out, or which day the rate changed. Something dated the 1st counts toward the month that's starting. Fractions of a cent are kept and only rounded on the page, so a row can look a cent off from the one below it.</p>
+<p class="hint" style="margin-top:18px">Interest is added on the 1st of every month: a twelfth of the yearly rate, on the balance at the end of the month. It doesn't matter which day of the month money went in or came out, or which day the rate changed. Something dated the 1st counts toward the month that's starting.</p>
 {% endblock %}

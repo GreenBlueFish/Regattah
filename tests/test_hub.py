@@ -71,6 +71,10 @@ def test_other_sites_cannot_post(c):
     assert c.post("/balance/save", data={"amount": "5", "rate": "3", "date": "2026-01-02"}, headers={"origin": "http://testserver"}).status_code == 200
 
 
+def whole_cents(x):
+    return int(x + 0.5)
+
+
 def test_interest_example(c, monkeypatch):
     """The example from the request: $1,000 at 4.9%, 4.8% from June, $2,000 in September, 3% from November, $500 out."""
     monkeypatch.setattr(balance, "today", lambda: date(2026, 4, 1))
@@ -81,13 +85,13 @@ def test_interest_example(c, monkeypatch):
     save(kind="rate", rate="3", date="2025-11-01")
     r = save(kind="out", amount="500", date="2026-02-28")
     assert "&lt;b&gt;x" in r.text
-    # The same thing worked out separately, a month at a time, never rounding.
-    bal = 100000.0
+    # The same thing worked out separately, a month at a time in cents.
+    bal = 100000
     for i in range(15):
         bal += 200000 if i == 8 else -50000 if i == 13 else 0
-        bal *= 1 + (4.9 if i < 5 else 4.8 if i < 10 else 3) / 1200
+        bal += whole_cents(bal * (4.9 if i < 5 else 4.8 if i < 10 else 3) / 1200)
     s = balance.summary()
-    assert abs(s["balance"] - bal) < 1e-6 and s["put_in"] == 250000
+    assert (s["balance"], s["put_in"]) == (bal, 250000)
     assert balance.cash(bal) in r.text and balance.cash(bal) in c.get("/screen/ipad").text
 
 
@@ -111,26 +115,6 @@ def test_only_the_month_end_counts():
     may = april(entry("in", "2026-04-01", 100000, 1), entry("in", "2026-05-01", 100000, 2), entry("rate", "2026-05-01", "6", 3), today=date(2026, 6, 1))
     assert may["change"] == 1005
     assert balance.ledger([entry("in", "2026-01-01", 100000)], date(2026, 6, 1))[0][-1]["balance"] == 100000  # no rate
-
-
-def test_fractions_of_a_cent_are_kept(c, monkeypatch):
-    es = [entry("rate", "2000-01-01", "4.45"), entry("in", "2000-01-01", 100000, 1)]
-    rows = balance.ledger(es, date(2020, 1, 1))[0]
-    assert abs(rows[-1]["balance"] - 100000 * (1 + .0445 / 12) ** 240) < 1e-6
-    assert rows[2]["change"] != int(rows[2]["change"])
-    assert [balance.cash(x) for x in (100.4, 100.5, -100.5, -0.2)] == ["$1.00", "$1.01", "−$1.01", "$0.00"]
-    # Taking out exactly what the page shows empties it, whichever way the hidden fraction was rounded
-    monkeypatch.setattr(balance, "today", lambda: date(2026, 4, 1))
-    seen = set()
-    for amount in range(1000, 1200, 17):
-        with balance.app.db() as con:
-            con.execute("DELETE FROM entries")
-        c.post("/balance/save", data=dict(kind="in", amount=amount, rate="4.45", date="2026-01-01"))
-        b = balance.summary()["balance"]
-        seen.add(balance.shown(b) > b)
-        assert "Saved." in c.post("/balance/save", data=dict(kind="out", amount=balance.cash(b), date="2026-04-01")).text
-        assert balance.summary()["balance"] == 0 and c.get("/balance/").status_code == 200
-    assert seen == {True, False}
 
 
 def test_effective_annual_rate(c, monkeypatch):

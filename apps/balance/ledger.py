@@ -5,15 +5,11 @@ on whatever the balance is when the month ends, at whatever the rate is then. Th
 or the rate changed within the month makes no difference. On the 1st, last month's interest is added
 before anything else dated that day.
 
-Money is counted in cents, but interest keeps ten decimal places of a cent instead of being rounded each
-month. Pages round to two decimals only when they show an amount. No floats are involved.
+Money is whole cents and rates are exact fractions, so nothing drifts over the years.
 """
+import math
 from datetime import date
 from fractions import Fraction
-
-
-PLACES = 10 ** 10
-HALF = Fraction(1, 2)
 
 
 def next_month(d):
@@ -21,8 +17,8 @@ def next_month(d):
 
 
 def interest(balance, rate):
-    """One month's interest in cents, with its decimals."""
-    return Fraction(round(balance * (rate or 0) / Fraction(1200) * PLACES), PLACES)
+    """One month's interest in cents, rounded half up."""
+    return math.floor(balance * (rate or 0) / Fraction(1200) + Fraction(1, 2))
 
 
 def ledger(entries, today):
@@ -44,8 +40,6 @@ def ledger(entries, today):
             else:
                 change = e["amount"] if e["kind"] == "in" else -e["amount"]
                 bal += change
-                if e["kind"] == "out" and abs(bal) <= HALF:
-                    bal = 0                        # took out everything the page showed, so drop the hidden fraction
             rows.append(dict(entry=e, month=None, date=e["date"], change=change, balance=bal, rate=rate))
             i += 1
         if end > today:
