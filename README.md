@@ -2,7 +2,7 @@
 
 A small hub for a Raspberry Pi that runs little apps and shows them on wall screens.
 
-- **Balance**: what your money is worth now. You type in deposits, withdrawals and interest rate changes with their dates, and it compounds on the 1st of every month, on the month-end balance. It also shows the effective annual rate for each year.
+- **Balance**: what your money is worth now. You type in deposits, withdrawals and interest rate changes with their dates, and it compounds on the 1st of every month, on the month-end balance, keeping fractions of a cent. It also shows the effective annual rate for each year.
 - **Stocks**: the tickers you follow, and a list each weekday at 7:30 am of the ones that did something unusual.
 - **Metals**: copper and aluminum prices for North America, Europe, China and South America, updated five times each weekday.
 - **Energy**: oil (including Western Canadian Select, monthly), natural gas and wholesale gasoline for North America and Europe.

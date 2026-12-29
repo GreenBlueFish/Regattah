@@ -1,4 +1,5 @@
 """What your money is worth now, from the deposits, withdrawals and interest rates you type in."""
+import math
 import re
 import time
 from datetime import date as Date
@@ -8,7 +9,7 @@ from fastapi import Form
 
 from hub import App, fmt_day, today
 
-from .ledger import interest, ledger, next_month, years
+from .ledger import HALF, interest, ledger, next_month, years
 
 app = App(__name__, "Balance", "Your money, with interest compounded monthly", order=10)
 app.schema = """
@@ -24,12 +25,19 @@ def entries():
         return [dict(r) for r in con.execute("SELECT * FROM entries")]
 
 
+def shown(c):
+    """An amount rounded to a whole cent, for showing only."""
+    n = math.floor(abs(c) + HALF)
+    return -n if c < 0 else n
+
+
 def cash(c):
+    c = shown(c)
     return ("−" if c < 0 else "") + f"${abs(c) // 100:,}.{abs(c) % 100:02d}"
 
 
 def sign(c):
-    return ("+" if c > 0 else "") + cash(c)
+    return ("+" if shown(c) > 0 else "") + cash(c)
 
 
 def pct(r):
@@ -68,13 +76,13 @@ def summary():
 
 def chart(rows, balance):
     """A stepped line, drawn here so the browser has nothing to do."""
-    pts = [(Date.fromisoformat(r["date"]).toordinal(), r["balance"]) for r in rows if r["change"]]
+    pts = [(Date.fromisoformat(r["date"]).toordinal(), float(r["balance"])) for r in rows if r["change"]]
     if not pts:
         return None
     a, z = pts[0][0], today().toordinal()
     if z - a < 2:
         return None
-    pts.append((z, balance))
+    pts.append((z, float(balance)))
     W, H = 800, 180
     hi, lo = max(b for _, b in pts), min(b for _, b in pts)
     pad = (hi - lo) * .08 or 1
