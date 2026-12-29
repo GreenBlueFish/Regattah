@@ -95,6 +95,29 @@ def test_interest_example(c, monkeypatch):
     assert balance.cash(bal) in r.text and balance.cash(bal) in c.get("/screen/ipad").text
 
 
+def test_effective_annual_rate(c, monkeypatch):
+    e = lambda kind, day, v, n=0: dict(kind=kind, date=day, created=n, amount=v if kind != "rate" else None, rate=v)  # noqa: E731
+    es = [e("rate", "2025-01-01", "4.9"), e("in", "2025-01-01", 100000, 1), e("rate", "2025-06-01", "4.8", 2),
+          e("in", "2025-09-01", 200000, 3), e("rate", "2025-11-01", "3", 4)]
+    full, part = balance.years(es, date(2026, 12, 28))
+    assert abs(full["effective"] - ((1 + .049 / 12) ** 5 * 1.004 ** 5 * 1.0025 ** 2 - 1) * 100) < 1e-9 and full["full"]
+    assert abs(part["effective"] - (1.0025 ** 12 - 1) * 100) < 1e-9 and not part["full"]  # part years aren't understated
+    # Starting mid-month at one steady rate gives that rate's effective rate
+    y, = balance.years([e("rate", "2025-03-10", "6"), e("in", "2025-03-10", 5, 1)], date(2026, 1, 1))
+    assert abs(y["effective"] - (1.005 ** 12 - 1) * 100) < 1e-9 and not y["full"]
+    assert balance.years(es, date(2025, 1, 1)) == []
+    # December's interest lands on January 1 but belongs to the old year, and the two years add up to the total
+    monkeypatch.setattr(balance, "today", lambda: date(2026, 1, 20))
+    c.post("/balance/save", data=dict(kind="in", amount="1000", rate="12", date="2025-12-01"))
+    s = balance.summary()
+    assert [(y["year"], y["interest"]) for y in s["years"]] == [(2026, s["pending"]), (2025, 1000)]
+    page = c.get("/balance/").text
+    assert "Added Jan 1, 2026" in page and "12.68%" in page
+    # On the 1st, interest goes in before that day's withdrawal, so all of it can come out
+    assert "Saved." in c.post("/balance/save", data=dict(kind="out", amount="1010", date="2026-01-01")).text
+    assert balance.summary()["total"] == 0
+
+
 def test_part_months():
     e = lambda kind, day, v, n=0: dict(kind=kind, date=day, created=n, amount=v if kind != "rate" else None, rate=v)  # noqa: E731
     run = balance.ledger

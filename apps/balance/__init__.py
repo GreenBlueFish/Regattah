@@ -8,7 +8,7 @@ from fastapi import Form
 
 from hub import App, fmt_day, today
 
-from .ledger import ledger
+from .ledger import ledger, years
 
 app = App(__name__, "Balance", "Your money, with interest compounded monthly", order=10)
 app.schema = """
@@ -44,6 +44,17 @@ app._env.filters.update(cash=cash, sign=sign, pct=pct, month=month)
 app._env.globals["KINDS"] = KINDS
 
 
+def by_year(es, rows, pending):
+    """Newest first: the effective rate, and the interest earned in that year's months."""
+    out = years(es, today())
+    for y in out:
+        y["interest"] = sum(r["change"] for r in rows if not r["entry"] and r["month"][:4] == str(y["year"]))
+        if y["year"] == today().year:
+            y["interest"] += pending
+        y["label"] = "so far" if y["year"] == today().year else f"from {fmt_day(y['start'])}" if not y["full"] else ""
+    return out[::-1]
+
+
 def summary():
     es = entries()
     rows, pending, rate = ledger(es, today())
@@ -51,7 +62,7 @@ def summary():
     put_in = sum(r["change"] for r in rows if r["entry"])
     first_rate = min((e["date"] for e in es if e["kind"] == "rate"), default=None)
     first_money = min((e["date"] for e in es if e["kind"] == "in"), default=None)
-    return dict(rows=rows, has=bool(es), balance=bal, pending=pending, total=bal + pending, put_in=put_in,
+    return dict(rows=rows, years=by_year(es, rows, pending), has=bool(es), balance=bal, pending=pending, total=bal + pending, put_in=put_in,
                 interest=bal - put_in + pending, rate=rate, first_rate=first_rate, first_money=first_money,
                 gap=bool(first_money and (not first_rate or first_rate > first_money)))
 
@@ -104,7 +115,7 @@ def number(text):
 def overdrawn(es):
     r = next((r for r in ledger(es, today())[0] if r["balance"] < 0), None)
     return r and (f"That would leave you at {cash(r['balance'])} on {fmt_day(r['date'])}. Lower the amount or change the date. "
-                  "A month's interest can be taken out once the month has ended.")
+                  "A month's interest can be taken out from the first of the next month.")
 
 
 @app.action("/save")

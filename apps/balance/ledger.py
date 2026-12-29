@@ -1,7 +1,7 @@
 """The interest maths.
 
 Rates are yearly, compounded monthly: a full calendar month earns a twelfth of the yearly rate, and
-that interest joins the balance at the end of the month. When money moves or the rate changes partway
+that interest joins the balance on the first of the next month, before anything else that day. When money moves or the rate changes partway
 through a month, each day earns its share of that month at that day's balance and rate.
 
 Money is whole cents and rates are exact fractions, so nothing drifts over the years.
@@ -60,5 +60,36 @@ def ledger(entries, today):
         change = cents(earned)
         if change:
             bal += change
-            rows.append(dict(entry=None, date=(end - timedelta(days=1)).isoformat(), change=change, balance=bal, rates=used))
+            rows.append(dict(entry=None, date=end.isoformat(), month=start.isoformat(), change=change, balance=bal, rates=used))
         start = end
+
+
+def years(entries, today):
+    """The effective annual rate for each calendar year, oldest first.
+
+    It multiplies the months' growth together, so it depends only on the rates and not on when money
+    moved. A year that is only partly covered is scaled up to a full year at the same pace.
+    """
+    money = min((e["date"] for e in entries if e["kind"] == "in"), default=None)
+    if money is None:
+        return []
+    rates = [(date.fromisoformat(e["date"]), float(e["rate"])) for e in
+             sorted((e for e in entries if e["kind"] == "rate"), key=lambda e: (e["date"], e["created"]))]
+    out, day = {}, date.fromisoformat(money)
+    while day < today:
+        length = calendar.monthrange(day.year, day.month)[1]
+        stop = min(day.replace(day=1) + timedelta(days=length), today)
+        total = 0                                  # rate times days, for the days covered this month
+        for d in range((stop - day).days):
+            now = day + timedelta(days=d)
+            total += next((r for since, r in reversed(rates) if since <= now), 0)
+        days = (stop - day).days
+        y = out.setdefault(day.year, dict(year=day.year, start=day, growth=1.0, months=0.0))
+        y["growth"] *= (1 + total / days / 1200) ** (days / length)
+        y["months"] += days / length
+        y["end"] = stop
+        day = stop
+    for y in out.values():
+        y["effective"] = (y["growth"] ** (12 / y["months"]) - 1) * 100
+        y["full"] = y["start"] == date(y["year"], 1, 1) and y["end"] == date(y["year"] + 1, 1, 1)
+    return list(out.values())

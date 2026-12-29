@@ -2,7 +2,7 @@
 {% block body %}
 <div class="title">{{ flag(app.title) }}<h1>{{ app.title }}</h1></div>
 {% if has %}<p class="big">{{ total|cash }}</p>
-<p>{% if pending %}That's {{ balance|cash }}, plus {{ pending|cash }} earned so far this month. This month's interest starts compounding when the month ends.{% else %}No interest earned yet this month.{% endif %}</p>
+<p>{% if pending %}That's {{ balance|cash }}, plus {{ pending|cash }} earned so far this month. It's added to your balance and starts compounding on the 1st.{% else %}No interest earned yet this month.{% endif %}</p>
 <div class="figs"><div><b>{{ put_in|cash }}</b><small>you put in, less what you took out</small></div><div><b>{{ interest|sign }}</b><small>interest earned</small></div><div><b>{{ rate|pct if rate is not none else "–" }}</b><small>yearly rate now</small></div></div>
 {% if gap %}<p class="msg bad">Your money starts {{ first_money|day }}, but {% if first_rate %}the first rate starts {{ first_rate|day }}. Nothing is earned before then.{% else %}there's no rate yet, so it isn't earning anything.{% endif %} Add a rate change dated {{ first_money|day }} to fix that.</p>{% endif %}
 {% endif %}
@@ -32,15 +32,19 @@
 })();
 </script>
 
+{% if years %}<h2>Effective annual rate</h2>
+<table><tr><th>Year</th><th>Effective rate</th><th>Interest earned</th></tr>
+{% for y in years %}<tr><td><b>{{ y.year }}</b>{% if y.label %} {{ y.label }}{% endif %}</td><td><b>{{ "%.2f"|format(y.effective) }}%</b></td><td>{{ y.interest|cash }}</td></tr>{% endfor %}</table>
+<p class="hint" style="margin:10px 0 28px">What the yearly rates work out to once monthly compounding is counted. A part year is shown at the pace a full year would earn. December's interest counts in the year it was earned, even though it's added on January 1.</p>{% endif %}
 <h2>History</h2>
 {% if chart %}<svg viewBox="0 0 800 180" width="100%" height="180" preserveAspectRatio="none" role="img" aria-label="Balance over time, from {{ chart.lo|cash }} to {{ chart.hi|cash }}"><path d="{{ chart.line }}V180H0Z" fill="#dce8f2"/><path d="{{ chart.line }}" fill="none" stroke="#0b56a0" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
 <p class="hint">{{ chart.start|day }} to today. Low {{ chart.lo|cash }}, high {{ chart.hi|cash }}.</p>{% endif %}
 {% set shown = rows|reverse|list %}
 <table><tr><th>Entry</th><th>Change</th><th>Balance</th></tr>
-{% for r in (shown if all else shown[:36]) %}<tr><td>{% if r.entry %}<b>{% if r.entry.kind == "rate" %}Rate set to {{ r.entry.rate|pct }}{% else %}{{ KINDS[r.entry.kind] }}{% endif %}{% if r.entry.note %}: {{ r.entry.note }}{% endif %}</b><small>{{ r.date|day }}, <a href="/balance/?edit={{ r.entry.id }}#form">edit</a></small>{% else %}{{ r.date|month }} interest<small>At {% for x in r.rates %}{{ x|pct }}{% if not loop.last %}, then {% endif %}{% endfor %}</small>{% endif %}</td>
+{% for r in (shown if all else shown[:36]) %}<tr><td>{% if r.entry %}<b>{% if r.entry.kind == "rate" %}Rate set to {{ r.entry.rate|pct }}{% else %}{{ KINDS[r.entry.kind] }}{% endif %}{% if r.entry.note %}: {{ r.entry.note }}{% endif %}</b><small>{{ r.date|day }}, <a href="/balance/?edit={{ r.entry.id }}#form">edit</a></small>{% else %}{{ r.month|month }} interest<small>Added {{ r.date|day }}, at {% for x in r.rates %}{{ x|pct }}{% if not loop.last %}, then {% endif %}{% endfor %}</small>{% endif %}</td>
 <td class="{{ "dn" if r.change < 0 else "up" if r.change else "" }}">{{ r.change|sign if r.change else "" }}</td><td>{{ r.balance|cash }}</td></tr>
 {% endfor %}</table>
 {% if not all and shown|length > 36 %}<p style="margin-top:12px"><a href="/balance/?all=1">Show all {{ shown|length }} rows</a></p>{% endif %}
 {% endif %}
-<p class="hint" style="margin-top:18px">A full month earns a twelfth of the yearly rate, added at the end of the month. If money moves or the rate changes partway through a month, each day counts at that day's balance and rate. Your bank may round or count days a little differently, so expect to be off by a few cents.</p>
+<p class="hint" style="margin-top:18px">A full month earns a twelfth of the yearly rate, added on the 1st of the next month. If money moves or the rate changes partway through a month, each day counts at that day's balance and rate. Your bank may round or count days a little differently, so expect to be off by a few cents.</p>
 {% endblock %}
