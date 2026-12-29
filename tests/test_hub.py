@@ -79,11 +79,11 @@ def test_interest_example(c, monkeypatch):
     """The example from the request: $1,000 at 4.9%, 4.8% from June, $2,000 in September, 3% from November, $500 out."""
     monkeypatch.setattr(balance, "today", lambda: date(2026, 4, 1))
     save = lambda **d: c.post("/balance/save", data=d)  # noqa: E731
-    assert "Saved." in save(kind="in", amount="$1,000", rate="4.9%", date="2025-01-01", note="<b>x</b>").text
-    save(kind="rate", rate="4.8", date="2025-06-01")
+    assert "Saved." in save(kind="in", amount="$1,000", rate="4.9%", date="2025-01-17", note="<b>x</b>").text
+    save(kind="rate", rate="4.8", date="2025-06-30")
     save(kind="in", amount="2000", date="2025-09-01")
     save(kind="rate", rate="3", date="2025-11-01")
-    r = save(kind="out", amount="500", date="2026-02-01")
+    r = save(kind="out", amount="500", date="2026-02-28")
     assert "&lt;b&gt;x" in r.text
     # The same thing worked out separately, a month at a time in cents.
     bal = 100000
@@ -91,51 +91,50 @@ def test_interest_example(c, monkeypatch):
         bal += 200000 if i == 8 else -50000 if i == 13 else 0
         bal += whole_cents(bal * (4.9 if i < 5 else 4.8 if i < 10 else 3) / 1200)
     s = balance.summary()
-    assert (s["balance"], s["pending"], s["put_in"]) == (bal, 0, 250000)
+    assert (s["balance"], s["put_in"]) == (bal, 250000)
     assert balance.cash(bal) in r.text and balance.cash(bal) in c.get("/screen/ipad").text
 
 
+def entry(kind, day, v, n=0):
+    return dict(kind=kind, date=day, created=n, amount=v if kind != "rate" else None, rate=v)
+
+
+def test_only_the_month_end_counts():
+    def april(*es, today=date(2026, 5, 1)):
+        return balance.ledger([entry("rate", "2026-04-01", "12"), *es], today)[0][-1]
+    first = april(entry("in", "2026-04-01", 100000, 1))
+    last = april(entry("in", "2026-04-30", 100000, 1))
+    assert first["change"] == last["change"] == 1000 and first["date"] == "2026-05-01" and first["month"] == "2026-04-01"
+    # Nothing builds up before the 1st
+    assert april(entry("in", "2026-04-01", 100000, 1), today=date(2026, 4, 30))["balance"] == 100000
+    # Money taken out on the last day earns nothing for the month, and a late rate change covers all of it
+    assert april(entry("in", "2026-04-01", 100000, 1), entry("out", "2026-04-30", 50000, 2))["change"] == 500
+    late = april(entry("in", "2026-04-01", 100000, 1), entry("rate", "2026-04-30", "6", 2))
+    assert late["change"] == 500 and late["rate"] == 6
+    # Dated the 1st, it belongs to the month that's starting
+    may = april(entry("in", "2026-04-01", 100000, 1), entry("in", "2026-05-01", 100000, 2), entry("rate", "2026-05-01", "6", 3), today=date(2026, 6, 1))
+    assert may["change"] == 1005
+    assert balance.ledger([entry("in", "2026-01-01", 100000)], date(2026, 6, 1))[0][-1]["balance"] == 100000  # no rate
+
+
 def test_effective_annual_rate(c, monkeypatch):
-    e = lambda kind, day, v, n=0: dict(kind=kind, date=day, created=n, amount=v if kind != "rate" else None, rate=v)  # noqa: E731
-    es = [e("rate", "2025-01-01", "4.9"), e("in", "2025-01-01", 100000, 1), e("rate", "2025-06-01", "4.8", 2),
-          e("in", "2025-09-01", 200000, 3), e("rate", "2025-11-01", "3", 4)]
+    es = [entry("rate", "2025-01-01", "4.9"), entry("in", "2025-01-31", 100000, 1), entry("rate", "2025-06-15", "4.8", 2),
+          entry("in", "2025-09-01", 200000, 3), entry("rate", "2025-11-30", "3", 4)]
     full, part = balance.years(es, date(2026, 12, 28))
-    assert abs(full["effective"] - ((1 + .049 / 12) ** 5 * 1.004 ** 5 * 1.0025 ** 2 - 1) * 100) < 1e-9 and full["full"]
-    assert abs(part["effective"] - (1.0025 ** 12 - 1) * 100) < 1e-9 and not part["full"]  # part years aren't understated
-    # Starting mid-month at one steady rate gives that rate's effective rate
-    y, = balance.years([e("rate", "2025-03-10", "6"), e("in", "2025-03-10", 5, 1)], date(2026, 1, 1))
-    assert abs(y["effective"] - (1.005 ** 12 - 1) * 100) < 1e-9 and not y["full"]
-    assert balance.years(es, date(2025, 1, 1)) == []
-    # December's interest lands on January 1 but belongs to the old year, and the two years add up to the total
+    assert abs(full["effective"] - ((1 + .049 / 12) ** 5 * 1.004 ** 5 * 1.0025 ** 2 - 1) * 100) < 1e-9 and full["months"] == 12
+    assert abs(part["effective"] - (1.0025 ** 12 - 1) * 100) < 1e-9 and part["months"] == 11  # part years aren't understated
+    assert balance.years(es, date(2025, 1, 31)) == []
+    # December's interest lands on January 1 but belongs to the old year
     monkeypatch.setattr(balance, "today", lambda: date(2026, 1, 20))
-    c.post("/balance/save", data=dict(kind="in", amount="1000", rate="12", date="2025-12-01"))
+    c.post("/balance/save", data=dict(kind="in", amount="1000", rate="12", date="2025-12-31"))
     s = balance.summary()
-    assert [(y["year"], y["interest"]) for y in s["years"]] == [(2026, s["pending"]), (2025, 1000)]
+    assert [(y["year"], y["interest"], y["label"]) for y in s["years"]] == [(2025, 1000, "from December")]
+    assert (s["balance"], s["coming"], s["due"]) == (101000, 1010, "2026-02-01")
     page = c.get("/balance/").text
-    assert "Added Jan 1, 2026" in page and "12.68%" in page
+    assert "Added Jan 1, 2026" in page and "12.68%" in page and "$10.10 in interest is added on Feb 1, 2026" in page
     # On the 1st, interest goes in before that day's withdrawal, so all of it can come out
     assert "Saved." in c.post("/balance/save", data=dict(kind="out", amount="1010", date="2026-01-01")).text
-    assert balance.summary()["total"] == 0
-
-
-def test_part_months():
-    e = lambda kind, day, v, n=0: dict(kind=kind, date=day, created=n, amount=v if kind != "rate" else None, rate=v)  # noqa: E731
-    run = balance.ledger
-    # 16 of January's 31 days, then nothing until the month ends
-    es = [e("rate", "2026-01-16", "12"), e("in", "2026-01-16", 100000, 1)]
-    assert run(es, date(2026, 2, 1))[0][-1]["change"] == 516
-    assert run(es, date(2026, 1, 31))[1] == 484 and len(run(es, date(2026, 1, 31))[0]) == 2
-    # a rate change halfway through April: 15 days at 12%, 15 at 6%
-    es = [e("rate", "2026-04-01", "12"), e("in", "2026-04-01", 100000, 1), e("rate", "2026-04-16", "6", 2)]
-    last = run(es, date(2026, 5, 1))[0][-1]
-    assert last["change"] == 750 and last["rates"] == [12, 6]
-    # money put in and taken out on the same day earns nothing, and no rate means no interest
-    es = [e("rate", "2026-04-01", "12"), e("in", "2026-04-03", 5000, 1), e("out", "2026-04-03", 5000, 2)]
-    assert run(es, date(2026, 6, 1))[0][-1]["balance"] == 0
-    assert run([e("in", "2026-01-01", 100000)], date(2026, 6, 1)) == ([dict(entry=e("in", "2026-01-01", 100000), date="2026-01-01", change=100000, balance=100000, rates=[])], 0, None)
-    # today's entries don't break the count, and leap Februaries still earn exactly a twelfth
-    assert run([e("rate", "2024-02-01", "12"), e("in", "2024-02-01", 100000, 1)], date(2024, 3, 1))[0][-1]["change"] == 1000
-    assert run([e("rate", "2026-04-09", "12"), e("in", "2026-04-09", 100000, 1)], date(2026, 4, 9))[1] == 0
+    assert balance.summary()["balance"] == 0
 
 
 def test_balance_entries(c):

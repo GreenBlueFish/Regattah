@@ -1,4 +1,4 @@
-{% if has %}<div class="big">{{ total|cash }}</div>
+{% if has %}<div class="big">{{ balance|cash }}</div>
 <p>{{ interest|sign }} in interest</p>
 {% if rate is not none %}<p><small>{{ rate|pct }} a year, compounded monthly</small></p>{% endif %}
 {% else %}<p>Nothing here yet. Tap to add your money.</p>{% endif %}

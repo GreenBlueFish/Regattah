@@ -8,7 +8,7 @@ from fastapi import Form
 
 from hub import App, fmt_day, today
 
-from .ledger import ledger, years
+from .ledger import interest, ledger, next_month, years
 
 app = App(__name__, "Balance", "Your money, with interest compounded monthly", order=10)
 app.schema = """
@@ -44,30 +44,29 @@ app._env.filters.update(cash=cash, sign=sign, pct=pct, month=month)
 app._env.globals["KINDS"] = KINDS
 
 
-def by_year(es, rows, pending):
+def by_year(es, rows):
     """Newest first: the effective rate, and the interest earned in that year's months."""
     out = years(es, today())
     for y in out:
-        y["interest"] = sum(r["change"] for r in rows if not r["entry"] and r["month"][:4] == str(y["year"]))
-        if y["year"] == today().year:
-            y["interest"] += pending
-        y["label"] = "so far" if y["year"] == today().year else f"from {fmt_day(y['start'])}" if not y["full"] else ""
+        y["interest"] = sum(r["change"] for r in rows if r["month"] and r["month"][:4] == str(y["year"]))
+        y["label"] = "" if y["months"] == 12 else "so far" if y["year"] == today().year else f"from {y['start']:%B}"
     return out[::-1]
 
 
 def summary():
     es = entries()
-    rows, pending, rate = ledger(es, today())
+    rows, rate = ledger(es, today())
     bal = rows[-1]["balance"] if rows else 0
     put_in = sum(r["change"] for r in rows if r["entry"])
     first_rate = min((e["date"] for e in es if e["kind"] == "rate"), default=None)
     first_money = min((e["date"] for e in es if e["kind"] == "in"), default=None)
-    return dict(rows=rows, years=by_year(es, rows, pending), has=bool(es), balance=bal, pending=pending, total=bal + pending, put_in=put_in,
-                interest=bal - put_in + pending, rate=rate, first_rate=first_rate, first_money=first_money,
-                gap=bool(first_money and (not first_rate or first_rate > first_money)))
+    # A rate only has to be there by the end of the month the money arrived in.
+    return dict(rows=rows, years=by_year(es, rows), has=bool(es), balance=bal, put_in=put_in, interest=bal - put_in, rate=rate,
+                coming=interest(bal, rate), due=next_month(today()).isoformat(), first_rate=first_rate, first_money=first_money,
+                gap=bool(first_money and (not first_rate or first_rate[:7] > first_money[:7])))
 
 
-def chart(rows, total):
+def chart(rows, balance):
     """A stepped line, drawn here so the browser has nothing to do."""
     pts = [(Date.fromisoformat(r["date"]).toordinal(), r["balance"]) for r in rows if r["change"]]
     if not pts:
@@ -75,7 +74,7 @@ def chart(rows, total):
     a, z = pts[0][0], today().toordinal()
     if z - a < 2:
         return None
-    pts.append((z, total))
+    pts.append((z, balance))
     W, H = 800, 180
     hi, lo = max(b for _, b in pts), min(b for _, b in pts)
     pad = (hi - lo) * .08 or 1
@@ -89,7 +88,7 @@ def show(msg="", err="", form=None, edit=None, all=0, status=200):
     s = summary()
     form = form or dict(kind="in", amount="", rate="", date=today().isoformat(), note="")
     return app.render("balance.html", status, msg=msg, err=err, form=form, edit=edit, all=all,
-                      chart=chart(s["rows"], s["total"]), min=MIN, max=today().isoformat(), **s)
+                      chart=chart(s["rows"], s["balance"]), min=MIN, max=today().isoformat(), **s)
 
 
 @app.page()
