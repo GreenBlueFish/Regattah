@@ -19,6 +19,14 @@
     lost.textContent = 'Can\'t reach the hub. Showing what it had at ' + (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' am.' : ' pm.');
     lost.removeAttribute('hidden');
   }
+  // Shrink everything until it fits without scrolling. Phones scroll instead.
+  function fit() {
+    var z = 1;
+    part.style.zoom = 1;
+    while (window.innerWidth >= 700 && z > 0.55 && document.documentElement.scrollHeight > window.innerHeight) {
+      z -= 0.05; part.style.zoom = z;
+    }
+  }
   function update() {
     var x = new XMLHttpRequest();
     x.open('GET', location.pathname + '?part=1&t=' + new Date().getTime());
@@ -27,7 +35,7 @@
       if (x.status === 401) return location.reload();
       if (x.status !== 200) return fail();
       if (x.getResponseHeader('X-Hub-Version') !== version) return location.reload();
-      part.innerHTML = x.responseText; last = new Date(); lost.setAttribute('hidden', '');
+      part.innerHTML = x.responseText; last = new Date(); fit(); lost.setAttribute('hidden', '');
     };
     x.onerror = x.ontimeout = fail;
     x.send();
@@ -38,6 +46,9 @@
     if (c) c.textContent = (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' am' : ' pm');
   }, 5000);
   setInterval(update, every);
+  window.addEventListener('resize', fit);
+  window.addEventListener('load', fit);
+  fit();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) update(); });
 })();
 </script>

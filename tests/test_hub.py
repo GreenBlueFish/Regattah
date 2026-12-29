@@ -2,7 +2,7 @@ import json
 import os
 import re
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 os.environ["HUB_DATA"] = tempfile.mkdtemp()
@@ -10,8 +10,7 @@ os.environ["HUB_DATA"] = tempfile.mkdtemp()
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from apps import inflation, metals, stocks  # noqa: E402
-from apps.inflation import cpi  # noqa: E402
+from apps import balance, cpi, energy, metals, stocks  # noqa: E402
 from hub import App, auth, main  # noqa: E402
 
 PW = "a long test password"
@@ -29,7 +28,7 @@ def yahoo(closes, vols=None, name="Test Co"):
 
 @pytest.fixture
 def c(monkeypatch):
-    for a, tables in ((inflation.app, ("entries", "cpi")), (stocks.app, ("tickers", "bars", "mornings")), (metals.app, ("points", "status"))):
+    for a, tables in ((balance.app, ("entries",)), (stocks.app, ("tickers", "bars", "mornings")), *((x.app, ("points", "status")) for x in (metals, energy, cpi))):
         with a.db() as con:
             for t in tables:
                 con.execute(f"DELETE FROM {t}")
@@ -42,12 +41,12 @@ def c(monkeypatch):
 
 def test_login_guards_everything(c):
     out = TestClient(main.web, follow_redirects=False)
-    for path in ("/", "/inflation/", "/stocks/", "/screens", "/screen/ipad", "/inflation/export.csv"):
+    for path in ("/", "/balance/", "/stocks/", "/screens", "/screen/ipad", "/balance/?all=1"):
         r = out.get(path)
         assert r.status_code == 303 and r.headers["location"].startswith("/login"), path
         assert c.get(path).status_code == 200, path
     assert out.get("/screen/ipad?part=1").status_code == 401
-    assert out.post("/inflation/save", data={"amount": "5"}).status_code == 401
+    assert out.post("/balance/save", data={"amount": "5"}).status_code == 401
     assert out.get("/health").json() == {"ok": True}
 
 
@@ -68,46 +67,75 @@ def test_changing_password_logs_out(c):
 
 
 def test_other_sites_cannot_post(c):
-    assert c.post("/inflation/save", data={"amount": "5"}, headers={"origin": "http://evil.example"}).status_code == 403
-    assert c.post("/inflation/save", data={"amount": "5", "date": "2026-01-02"}, headers={"origin": "http://testserver"}).status_code == 200
+    assert c.post("/balance/save", data={"amount": "5"}, headers={"origin": "http://evil.example"}).status_code == 403
+    assert c.post("/balance/save", data={"amount": "5", "rate": "3", "date": "2026-01-02"}, headers={"origin": "http://testserver"}).status_code == 200
 
 
-def test_inflation_flow(c):
-    r = c.post("/inflation/save", data={"kind": "in", "amount": "$1,000", "date": "2026-01-10", "note": "<b>start</b>"})
-    assert "Saved." in r.text and "&lt;b&gt;start" in r.text
-    # January's full change applies to money put in during January: 165.0 -> 165.0, then on to November's 169.3
-    assert "$1,026.0" in r.text
-    r = c.post("/inflation/save", data={"kind": "out", "amount": "5000", "date": "2026-02-10"})
+def whole_cents(x):
+    return int(x + 0.5)
+
+
+def test_interest_example(c, monkeypatch):
+    """The example from the request: $1,000 at 4.9%, 4.8% from June, $2,000 in September, 3% from November, $500 out."""
+    monkeypatch.setattr(balance, "today", lambda: date(2026, 4, 1))
+    save = lambda **d: c.post("/balance/save", data=d)  # noqa: E731
+    assert "Saved." in save(kind="in", amount="$1,000", rate="4.9%", date="2025-01-01", note="<b>x</b>").text
+    save(kind="rate", rate="4.8", date="2025-06-01")
+    save(kind="in", amount="2000", date="2025-09-01")
+    save(kind="rate", rate="3", date="2025-11-01")
+    r = save(kind="out", amount="500", date="2026-02-01")
+    assert "&lt;b&gt;x" in r.text
+    # The same thing worked out separately, a month at a time in cents.
+    bal = 100000
+    for i in range(15):
+        bal += 200000 if i == 8 else -50000 if i == 13 else 0
+        bal += whole_cents(bal * (4.9 if i < 5 else 4.8 if i < 10 else 3) / 1200)
+    s = balance.summary()
+    assert (s["balance"], s["pending"], s["put_in"]) == (bal, 0, 250000)
+    assert balance.cash(bal) in r.text and balance.cash(bal) in c.get("/screen/ipad").text
+
+
+def test_part_months():
+    e = lambda kind, day, v, n=0: dict(kind=kind, date=day, created=n, amount=v if kind != "rate" else None, rate=v)  # noqa: E731
+    run = balance.ledger
+    # 16 of January's 31 days, then nothing until the month ends
+    es = [e("rate", "2026-01-16", "12"), e("in", "2026-01-16", 100000, 1)]
+    assert run(es, date(2026, 2, 1))[0][-1]["change"] == 516
+    assert run(es, date(2026, 1, 31))[1] == 484 and len(run(es, date(2026, 1, 31))[0]) == 2
+    # a rate change halfway through April: 15 days at 12%, 15 at 6%
+    es = [e("rate", "2026-04-01", "12"), e("in", "2026-04-01", 100000, 1), e("rate", "2026-04-16", "6", 2)]
+    last = run(es, date(2026, 5, 1))[0][-1]
+    assert last["change"] == 750 and last["rates"] == [12, 6]
+    # money put in and taken out on the same day earns nothing, and no rate means no interest
+    es = [e("rate", "2026-04-01", "12"), e("in", "2026-04-03", 5000, 1), e("out", "2026-04-03", 5000, 2)]
+    assert run(es, date(2026, 6, 1))[0][-1]["balance"] == 0
+    assert run([e("in", "2026-01-01", 100000)], date(2026, 6, 1)) == ([dict(entry=e("in", "2026-01-01", 100000), date="2026-01-01", change=100000, balance=100000, rates=[])], 0, None)
+    # today's entries don't break the count, and leap Februaries still earn exactly a twelfth
+    assert run([e("rate", "2024-02-01", "12"), e("in", "2024-02-01", 100000, 1)], date(2024, 3, 1))[0][-1]["change"] == 1000
+    assert run([e("rate", "2026-04-09", "12"), e("in", "2026-04-09", 100000, 1)], date(2026, 4, 9))[1] == 0
+
+
+def test_balance_entries(c):
+    save = lambda **d: c.post("/balance/save", data=d)  # noqa: E731
+    assert save(amount="1000", date="2026-01-01").status_code == 400  # the first entry needs a rate
+    assert save(kind="out", amount="5", rate="3", date="2026-01-01").status_code == 400
+    assert balance.entries() == []
+    save(amount="1000", rate="4.9", date="2026-01-01")
+    for bad in ({"amount": "nan"}, {"amount": "0"}, {"amount": "-4"}, {"amount": "x"}, {"amount": "5", "date": "2099-01-01"},
+                {"amount": "5", "date": "soon"}, {"kind": "rate", "rate": "101"}, {"kind": "rate", "rate": ""}, {"kind": "rate", "rate": "5", "date": "2026-01-01"}):
+        assert save(**{"kind": "in", "date": "2026-02-10", **bad}).status_code == 400, bad
+    r = save(kind="out", amount="5000", date="2026-02-10")
     assert r.status_code == 400 and "would leave you at" in r.text
-    for bad in ({"amount": "nan"}, {"amount": "inf"}, {"amount": "-4"}, {"amount": "x"}, {"amount": "5", "date": "2030-01-01"}, {"amount": "5", "date": "2015-01-01"}):
-        assert c.post("/inflation/save", data={"date": "2026-02-10", **bad}).status_code == 400, bad
-    e = inflation.entries()[0]
-    c.post("/inflation/save", data={"id": e["id"], "kind": "in", "amount": "2000", "date": "2026-01-10"})
-    assert [x["amount"] for x in inflation.entries()] == [2000]
-    c.post("/inflation/delete", data={"id": e["id"]})
-    assert inflation.entries() == []
-
-
-def test_csv_round_trip(c):
-    for d in ({"kind": "in", "amount": "100", "date": "2026-01-10", "note": "=a, \"b\""}, {"kind": "in", "amount": "100", "date": "2026-01-10", "note": "=a, \"b\""},
-              {"kind": "out", "amount": "20.5", "date": "2026-03-10"}, {"kind": "set", "amount": "500", "date": "2026-04-10"}):
-        c.post("/inflation/save", data=d)
-    text, before = c.get("/inflation/export.csv").text, inflation.summary()["balance"]
-    assert "Imported 0 entries. 4 already here." in c.post("/inflation/import", data={"text": text}).text
-    r = c.post("/inflation/import", data={"text": text, "replace": "1"})
-    assert "Imported 4 entries." in r.text and inflation.summary()["balance"] == before
-    assert c.post("/inflation/import", data={"text": "hello"}).status_code == 400
-    assert len(inflation.entries()) == 4
-
-
-def test_new_cpi_figure_updates_balance(c, monkeypatch):
-    c.post("/inflation/save", data={"kind": "in", "amount": "1000", "date": "2026-11-10"})
-    before = inflation.summary()["balance"]
-    obs = [{"d": m + "-01", "V41690973": {"v": str(v)}} for m, v in {**cpi.built_in(), "2026-12": 171.0}.items()]
-    monkeypatch.setattr(cpi, "download", lambda: cpi.parse(json.dumps({"observations": obs})))
-    r = c.post("/inflation/check")
-    assert "December 2026 inflation is in." in r.text
-    assert inflation.summary()["balance"] == inflation.r2(before + inflation.r2(before * (171.0 / 169.3 - 1)))
+    save(kind="rate", rate="4.75", date="2026-03-01")
+    assert "Rate set to 4.75%" in c.get("/balance/").text
+    rate, money, later = sorted(balance.entries(), key=lambda e: e["created"])
+    assert 'value="4.75"' in c.get(f"/balance/?edit={later['id']}").text
+    save(id=money["id"], kind="in", amount="2000", date="2026-01-01")
+    assert balance.summary()["put_in"] == 200000 and len(balance.entries()) == 3
+    save(kind="out", amount="1500", date="2026-02-01")
+    assert c.post("/balance/delete", data={"id": money["id"]}).status_code == 400  # would overdraw
+    c.post("/balance/delete", data={"id": rate["id"]})
+    assert "Nothing is earned before then" in c.get("/balance/").text
 
 
 def test_stocks(c, monkeypatch):
@@ -172,7 +200,7 @@ def test_metals(c, monkeypatch):
     fake = {k: (n, lambda k=k: [("2026-12-23", pts[k] * .9), ("2026-12-24", pts[k])]) for k, (n, _) in f.FEEDS.items()}
     monkeypatch.setattr(f, "FEEDS", fake)
     assert metals.update() == []
-    t = {m: {r["region"]: r for r in rows} for m, rows in metals.tables()}
+    t = {m: {r["name"]: r for r in rows} for m, rows in metals.tables()}
     assert round(t["Copper"]["North America"]["value"]) == round(5 * 2204.62262)
     assert round(t["Aluminum"]["North America"]["value"]) == round(3000 + .85 * 2204.62262)
     assert t["Aluminum"]["Europe"]["value"] == 2957
@@ -195,10 +223,56 @@ def test_metals_without_a_premium(c):
     assert "European duty-paid premium isn&#39;t available" in r and "No price yet" in r
 
 
+def test_energy(c, monkeypatch):
+    v = {"wti": 60.0, "brent": 64.0, "henry": 4.0, "ttf": 30.0, "gasoline": 1.9, "eur": 1.2}
+    monkeypatch.setattr(energy.feeds, "FEEDS", {k: (n, lambda k=k: [("2026-12-23", v[k]), ("2026-12-24", v[k])]) for k, (n, _) in energy.feeds.FEEDS.items()})
+    energy.update()
+    t = {name: [r["value"] for r in rows] for name, _, rows in energy.tables()}
+    assert t["Oil"] == [60, 64] and t["Natural gas"][0] == 4 and round(t["Natural gas"][1], 2) == 10.55
+    page = c.get("/energy/").text
+    assert "$10.55" in page and "$0.50 a litre" in page and "$64.00" in c.get("/screen/ipad").text
+
+
+def test_inflation(c, monkeypatch):
+    f = cpi.feeds
+    assert f.parse_canada('{"observations":[{"d":"2026-11-01","CPI_TRIM":{"v":"1.8"}},{"d":"2026-12-01"}]}', "CPI_TRIM") == [("2026-11-01", 1.8)]
+    bls = {"status": "REQUEST_SUCCEEDED", "message": [], "Results": {"series": [{"data": [
+        {"year": "2026", "period": "M11", "value": "330.5"}, {"year": "2025", "period": "M13", "value": "9"}, {"year": "2025", "period": "M10", "value": "-"}]}]}}
+    assert f.parse_bls(json.dumps(bls)) == [("2026-11-01", 330.5)]
+    with pytest.raises(ValueError):
+        f.parse_bls('{"status":"REQUEST_NOT_PROCESSED","message":["limit"]}')
+    assert f.parse_fred("observation_date,CPIAUCNS\n2025-09-01,324.8\n2025-10-01,\n2025-11-01,.\n") == [("2025-09-01", 324.8)]
+
+    def get(url):
+        if "fred" in url:
+            raise OSError("down")
+        return json.dumps(bls)
+    monkeypatch.setattr(f, "get", get)
+    assert f.us("A", "B") == [("2026-11-01", 330.5)]  # one source is enough
+    months = [f"{y}-{m:02d}-01" for y in (2025, 2026) for m in range(1, 13)][:23]
+    ca = [(d, 160 + i * .5) for i, d in enumerate(months)]
+    us = [(d, 320 + float(i)) for i, d in enumerate(months) if d != "2025-10-01"]
+    monkeypatch.setattr(f, "FEEDS", {"ca": ("a", lambda: ca), "ca_trim": ("b", lambda: [("2026-11-01", 1.8)]), "ca_median": ("c", lambda: 1 / 0),
+                                     "us": ("d", lambda: us), "us_core": ("e", lambda: us)})
+    assert cpi.update() == ["c"]
+    (canada, usa), _, rates = cpi.summary()
+    assert canada["day"] == "2026-11-01" and round(canada["year"], 4) == round((171 / 165 - 1) * 100, 4)
+    assert round(usa["year"], 4) == round((342 / 330 - 1) * 100, 4)
+    assert rates["2026-10-01"][0] is None and rates["2026-10-01"][1] is not None  # nothing to compare October with
+    page = c.get("/cpi/?all=1").text
+    assert "3.6%" in page and "trimmed mean: 1.8%" in page and "3.6%" in c.get("/screen/ipad").text
+
+
+def test_empty_pages(c):
+    for path in ("/balance/", "/stocks/", "/metals/", "/energy/", "/cpi/", "/screen/ipad"):
+        r = c.get(path)
+        assert r.status_code == 200 and "hit an error" not in r.text, path
+
+
 def test_screens(c):
     c.post("/screens", data={"title": "Kitchen Tablet", "cards": ["stocks"], "seconds": "60", "theme": "light"})
     r = c.get("/screen/kitchen-tablet")
-    assert 'href="/stocks/?back=kitchen-tablet"' in r.text and 'href="/inflation/' not in r.text
+    assert 'href="/stocks/?back=kitchen-tablet"' in r.text and 'href="/balance/' not in r.text
     assert "already a screen" in c.post("/screens", data={"title": "kitchen tablet"}).text
     part = c.get("/screen/kitchen-tablet?part=1")
     assert "<html" not in part.text and part.headers["x-hub-version"] == main.VERSION
@@ -209,7 +283,7 @@ def test_screens(c):
 def test_broken_card_leaves_the_rest(c, monkeypatch):
     monkeypatch.setattr(stocks.app, "_card", lambda: 1 / 0)
     r = c.get("/screen/ipad")
-    assert r.status_code == 200 and "hit an error" in r.text and "Inflation balance" in r.text
+    assert r.status_code == 200 and "hit an error" in r.text and "Balance" in r.text
 
 
 def test_failed_job_shows_on_home(c):
@@ -224,7 +298,7 @@ def test_failed_job_shows_on_home(c):
 
 def test_backup(c):
     main.backup()
-    assert {f.name for f in (Path(os.environ["HUB_DATA"]) / "backups").glob("*/*")} >= {"hub.db", "inflation.db", "metals.db", "stocks.db"}
+    assert {f.name for f in (Path(os.environ["HUB_DATA"]) / "backups").glob("*/*")} >= {"balance.db", "cpi.db", "energy.db", "hub.db", "metals.db", "stocks.db"}
 
 
 def test_template_app_works(c):

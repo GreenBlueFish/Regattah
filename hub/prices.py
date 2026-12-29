@@ -18,6 +18,13 @@ class NotFound(Exception):
     """The source answered, and has no such ticker."""
 
 
+def get(url, **headers):
+    """Fetch a page as text, the way a browser would ask for it."""
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT, **headers})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read().decode("utf-8", "replace")
+
+
 def parse(text):
     r = json.loads(text)["chart"]["result"][0]
     meta, q = r["meta"], r["indicators"]["quote"][0]
@@ -66,3 +73,8 @@ def fetch(symbol):
         raise
     except Exception:
         raise first from None
+
+
+def closes(symbol):
+    """Just [(day, close), ...]."""
+    return [(b[0], b[1]) for b in fetch(symbol)["bars"]]

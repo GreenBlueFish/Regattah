@@ -1,3 +1,0 @@
-{% if has %}<div class="big">{{ balance|cash }}</div>
-<p>{{ infl|sign }} from inflation</p>{% else %}<p>No balance yet. Tap to add one.</p>{% endif %}
-<p><small>{{ year|pct }} inflation, 12 months to {{ latest|mon(true) }}</small></p>

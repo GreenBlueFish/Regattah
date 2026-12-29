@@ -1,0 +1,2 @@
+{% macro spark(r) %}<svg width="110" height="30" viewBox="-2 0 104 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ r.spark }}" fill="none" stroke="#0b56a0" stroke-width="1.8"/></svg>{% endmacro %}
+{% macro changes(r) %}{% for v, c in ((r.d1, ""), (r.d21, "wide")) %}<td class="{{ c }} {{ "" if v is none else "dn" if v < 0 else "up" }}">{{ "–" if v is none else v|pct }}</td>{% endfor %}{% endmacro %}

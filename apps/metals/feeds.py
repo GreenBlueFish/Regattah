@@ -1,23 +1,14 @@
 """Free sources for metal prices. Every feed returns [(day, value), ...] oldest first."""
 import json
 import re
-import urllib.request
 from datetime import date
 from html.parser import HTMLParser
 
-from hub import prices, today
+from hub import today
+from hub.prices import closes as yahoo
+from hub.prices import get
 
 MONTHS = "January February March April May June July August September October November December".split()
-
-
-def get(url, **headers):
-    req = urllib.request.Request(url, headers={"User-Agent": prices.AGENT, **headers})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return r.read().decode("utf-8", "replace")
-
-
-def yahoo(symbol):
-    return [(b[0], b[1]) for b in prices.fetch(symbol)["bars"]]
 
 
 class _Rows(HTMLParser):

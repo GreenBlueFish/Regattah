@@ -48,7 +48,7 @@ for _ in $(seq 30); do
     echo "  http://$(hostname -I | awk '{print $1}'):$PORT"
     echo "  http://$(hostname).local:$PORT"
     if command -v tailscale >/dev/null && IP=$(tailscale ip -4 2>/dev/null); then echo "From anywhere, on a device with Tailscale:"; echo "  http://$IP:$PORT"; fi
-    echo; echo "Now check that the price and inflation sources answer from here:"; echo "  venv/bin/python scripts/check.py"
+    echo; echo "Now check that the price sources answer from here:"; echo "  venv/bin/python scripts/check.py"
     exit 0
   fi
   sleep 1

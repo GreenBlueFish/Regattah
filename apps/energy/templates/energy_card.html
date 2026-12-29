@@ -1,0 +1,2 @@
+<table><tr><td><small>US$</small></td><td><small>North America</small></td><td><small>Europe</small></td></tr>
+{% for name, unit, rows in tables %}<tr><td>{{ name.split(",")[0] }}</td>{% for r in rows %}<td>{{ r.value|usd if r.value is not none else "–" }}{% if r.value is not none and r.d1 is not none %}<small class="{{ "dn" if r.d1 < 0 else "up" }}">{{ r.d1|pct }}</small>{% endif %}</td>{% endfor %}{% if rows|length < 2 %}<td></td>{% endif %}</tr>{% endfor %}</table>

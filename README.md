@@ -2,9 +2,11 @@
 
 A small hub for a Raspberry Pi that runs little apps and shows them on wall screens.
 
-- **Inflation balance**: money that grows with Canadian CPI. Same maths as the phone app, and it can import the phone app's history.
+- **Balance**: what your money is worth now. You type in deposits, withdrawals and interest rate changes with their dates, and it compounds monthly.
 - **Stocks**: the tickers you follow, and a list each weekday at 7:30 am of the ones that did something unusual.
 - **Metals**: copper and aluminum prices for North America, Europe, China and South America, updated five times each weekday.
+- **Energy**: oil, natural gas and wholesale gasoline for North America and Europe.
+- **Inflation**: Canadian and US consumer price inflation, with core rates and a month-by-month table.
 - **Screens**: pages to leave open on a tablet or laptop, like `/screen/ipad` and `/screen/yoga`.
 
 ## Install
@@ -19,7 +21,7 @@ cd ~/regattah-hub
 
 It asks you to choose a password, starts the hub on boot, and prints the addresses to open. It uses port 8090. To use another, run `HUB_PORT=8091 ./install.sh`.
 
-Then check that the live price and inflation sources answer:
+Then check that the live price sources answer:
 
 ```
 venv/bin/python scripts/check.py
@@ -64,6 +66,7 @@ Copy `apps/_template` to `apps/<name>`, change it, and run `sudo systemctl resta
 - **Data:** everything is in `data/`, which git ignores. Copies go to `data/backups/` each night and are kept for 14 days. They are on the same SD card, so copy that folder to another machine now and then.
 - **Stock prices** come from Yahoo's free feed, which isn't an official service and can stop working. The source is in one file, `hub/prices.py`.
 - **Metal prices** come from Yahoo (New York futures and the US and European aluminum premiums), Westmetall (London) and Sina (Shanghai). The last two are read from their websites and can break if those change. They are in `apps/metals/feeds.py`. South America shows the London price, because no free local price exists.
+- **Energy prices** are Yahoo's futures. **Inflation** comes from the Bank of Canada, the US Bureau of Labor Statistics and the St. Louis Fed.
 - **Time zone** is America/Toronto. Set `HUB_TZ` in the service file to change it.
 - **Logs:** `journalctl -u regattah-hub -n 50`
 

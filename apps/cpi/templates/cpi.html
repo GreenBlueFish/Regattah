@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="title">{{ flag(app.title) }}<h1>{{ app.title }}</h1></div>
+{% include "watch_failed.html" %}
+<table style="margin-bottom:28px"><tr><th>Country</th><th>12 months</th><th>Last month</th></tr>
+{% for p in places %}<tr><td><b>{{ p.name }}</b>{% if p.day %}<small>{{ p.day|month }}</small>{% for label, v, d in p.cores %}<small>{{ label }}: {{ v|rate }}{% if d != p.day %} in {{ d|month }}{% endif %}</small>{% endfor %}{% else %}<small>No figures yet</small>{% endif %}</td><td><b style="font-size:28px;line-height:1.2">{{ p.year|rate }}</b></td><td>{{ p.month|rate }}</td></tr>{% endfor %}</table>
+{% if chart %}<h2>12-month inflation</h2>
+<p><svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="#c4202e" stroke-width="3"/></svg> Canada &nbsp; <svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="#0b56a0" stroke-width="3" stroke-dasharray="7 4"/></svg> United States</p>
+<div style="position:relative;padding-left:40px"><svg viewBox="0 0 800 200" width="100%" height="200" preserveAspectRatio="none" role="img" aria-label="12-month inflation in Canada and the United States. The figures are in the table below." style="display:block;overflow:visible">
+{% for v, y in chart.grid %}<path d="M0 {{ y }}H800" stroke="#cfdae2" vector-effect="non-scaling-stroke"/>{% endfor %}
+<polyline points="{{ chart.ca }}" fill="none" stroke="#c4202e" stroke-width="2.5" vector-effect="non-scaling-stroke"/><polyline points="{{ chart.us }}" fill="none" stroke="#0b56a0" stroke-width="2.5" stroke-dasharray="7 4" vector-effect="non-scaling-stroke"/></svg>
+{% for v, y in chart.grid %}<small style="position:absolute;left:0;top:{{ y - 12 }}px">{{ v }}%</small>{% endfor %}</div>
+<p class="hint" style="margin:10px 0 26px">{{ chart.start|month }} to {{ chart.end|month }}. Both central banks aim for 2%.</p>{% endif %}
+{% if table %}<h2>Month by month</h2>
+<table><tr><th>Month</th><th>Canada, 12 months</th><th class="wide">Canada, 1 month</th><th>US, 12 months</th><th class="wide">US, 1 month</th></tr>
+{% for d, c, u in table %}<tr><td>{{ d|month(true) }}</td><td>{{ c[0]|rate }}</td><td class="wide">{{ c[1]|rate }}</td><td>{{ u[0]|rate }}</td><td class="wide">{{ u[1]|rate }}</td></tr>{% endfor %}</table>
+{% if more %}<p style="margin-top:12px"><a href="/cpi/?all=1">Show every month</a></p>{% endif %}{% endif %}
+<form method="post" action="/cpi/refresh" style="margin-top:18px"><button>Check for new figures</button></form>
+<p class="hint" style="margin-top:18px">Canada: Statistics Canada's Consumer Price Index, through the Bank of Canada. United States: the Bureau of Labor Statistics. Neither is adjusted for the seasons, which is how the headline rates are reported. A dash means there was nothing to compare with. The US never published October 2025.</p>
+{% endblock %}

@@ -1,12 +1,13 @@
 {% extends "base.html" %}
+{% import "watch_cells.html" as cells with context %}
 {% block body %}
 <div class="title">{{ flag(app.title) }}<h1>{{ app.title }}</h1></div>
-{% if failed %}<p class="msg bad">The last update failed for: {{ failed|join(", ") }}. Any figures shown for these are older.</p>{% endif %}
+{% include "watch_failed.html" %}
 {% for metal, rows in tables %}<h2>{{ metal }}</h2>
 <table style="margin-bottom:28px"><tr><th>Region</th><th class="wide">Last 3 months</th><th>US$ a tonne</th><th>US$ a pound</th><th>Day</th><th class="wide">Month</th></tr>
-{% for r in rows %}<tr><td><b>{{ r.region }}</b><small>{{ r.note }}</small>{% for name, v, d in r.parts %}<small>{{ name }}: {{ v|tonne }} on {{ d|day }}</small>{% endfor %}{% if r.value and not r.parts %}<small>{{ r.day|day }}</small>{% endif %}</td>
-{% if r.value %}<td class="wide"><svg width="110" height="30" viewBox="-2 0 104 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ r.spark }}" fill="none" stroke="#0b56a0" stroke-width="1.8"/></svg></td><td><b>{{ r.value|tonne }}</b></td><td>{{ r.value|pound }}</td>
-{% for v, c in ((r.d1, ""), (r.d21, "wide")) %}<td class="{{ c }} {{ "" if v is none else "dn" if v < 0 else "up" }}">{{ "–" if v is none else v|pct }}</td>{% endfor %}
+{% for r in rows %}<tr><td><b>{{ r.name }}</b><small>{{ r.note }}</small>{% for name, v, d in r.parts %}<small>{{ name }}: {{ v|tonne }} on {{ d|day }}</small>{% endfor %}{% if r.value and not r.parts %}<small>{{ r.day|day }}</small>{% endif %}</td>
+{% if r.value %}<td class="wide">{{ cells.spark(r) }}</td><td><b>{{ r.value|tonne }}</b></td><td>{{ r.value|pound }}</td>
+{{ cells.changes(r) }}
 {% else %}<td colspan="5">No price yet</td>{% endif %}</tr>{% endfor %}</table>{% endfor %}
 <form method="post" action="/metals/refresh"><button>Update prices now</button></form>
 <p class="hint" style="margin-top:18px">New York prices are delayed. London prices are the once-a-day cash settlement, through Westmetall. Aluminum buyers pay the exchange price plus a regional premium, so North America and Europe show both added together. That total is an estimate, not a quote. Futures and cash prices aren't quite the same thing, so small gaps between regions may not mean much.</p>

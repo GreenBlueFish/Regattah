@@ -1,0 +1,2 @@
+<table><tr><td><small>12-month rate</small></td>{% for p in places %}<td><small>{{ p.name }}</small></td>{% endfor %}</tr>
+<tr><td>{{ "All items" }}</td>{% for p in places %}<td><b>{{ p.year|rate }}</b>{% if p.day %}<small>{{ p.day|month(true) }}</small>{% endif %}</td>{% endfor %}</tr></table>
