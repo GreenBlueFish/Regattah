@@ -1,6 +1,6 @@
 """Oil, natural gas and gasoline prices for North America and Europe, in US dollars."""
 from hub import App
-from hub.watch import Watch, carry, row
+from hub.watch import Watch, carry, month_name, row
 
 from . import feeds
 
@@ -16,6 +16,22 @@ def update():
     return watch.update()
 
 
+def western_canada():
+    """Monthly, so it has no daily change and its line wouldn't match the others."""
+    s = watch.series("wcs")
+    note = "Western Canadian Select (WCS)"
+    if s:
+        day, price = s[-1]
+        note += f", average for {month_name(day)}"
+        wti = dict(watch.series("wti_month")).get(day)
+        if wti:
+            note += f". That's ${abs(wti - price):,.2f} {'below' if price <= wti else 'above'} WTI's average that month"
+    r = row("Western Canada", s, note + ".")
+    if s:
+        r.update(d21=r["d1"], d1=None, spark="", monthly=True)
+    return r
+
+
 def tables():
     s = watch.series
     ttf = carry(s("ttf"), s("eur"), lambda v, rate: v * rate / MMBTU_PER_MWH)
@@ -24,7 +40,8 @@ def tables():
     return [
         ("Oil", "US$ a barrel", [
             row("North America", s("wti"), "West Texas Intermediate (WTI) futures"),
-            row("Europe", s("brent"), "Brent futures, the benchmark for much of the world")]),
+            row("Europe", s("brent"), "Brent futures, the benchmark for much of the world"),
+            western_canada()]),
         ("Natural gas", "US$ per million BTU", [
             row("North America", s("henry"), "Henry Hub futures, Louisiana"),
             row("Europe", ttf, "Dutch TTF futures, turned into US dollars and BTU")]),

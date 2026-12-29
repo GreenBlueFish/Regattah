@@ -22,7 +22,7 @@ class Watch:
     def __init__(self, app, feeds):
         self.app, self.feeds = app, feeds
         app.schema = SCHEMA
-        app._env.filters["pct"] = pct
+        app._env.filters.update(pct=pct, month=month_name)
 
     def update(self):
         """Fetch every feed. One failing leaves the others alone and keeps its last figures."""

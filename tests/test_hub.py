@@ -246,13 +246,28 @@ def test_metals_without_a_premium(c):
 
 
 def test_energy(c, monkeypatch):
-    v = {"wti": 60.0, "brent": 64.0, "henry": 4.0, "ttf": 30.0, "gasoline": 1.9, "eur": 1.2}
+    v = {"wti": 60.0, "brent": 64.0, "henry": 4.0, "ttf": 30.0, "gasoline": 1.9, "eur": 1.2, "wcs": 48.5, "wti_month": 61.0}
     monkeypatch.setattr(energy.feeds, "FEEDS", {k: (n, lambda k=k: [("2026-12-23", v[k]), ("2026-12-24", v[k])]) for k, (n, _) in energy.feeds.FEEDS.items()})
     energy.update()
     t = {name: [r["value"] for r in rows] for name, _, rows in energy.tables()}
-    assert t["Oil"] == [60, 64] and t["Natural gas"][0] == 4 and round(t["Natural gas"][1], 2) == 10.55
+    assert t["Oil"] == [60, 64, 48.5] and t["Natural gas"][0] == 4 and round(t["Natural gas"][1], 2) == 10.55
     page = c.get("/energy/").text
     assert "$10.55" in page and "$0.50 a litre" in page and "$64.00" in c.get("/screen/ipad").text
+
+
+def test_western_canadian_select(c, monkeypatch):
+    f = energy.feeds
+    text = json.dumps([{"Date": f"2026-{m:02d}-01T00:00:00", "Type ": t, "Unit": "USD", "Value": v}
+                       for m, t, v in ((10, "WCS", 48.5), (9, "WCS", 50), (10, "WTI", 61), (11, "WCS", None))])
+    assert f.parse_alberta(text, "WCS") == [("2026-09-01", 50.0), ("2026-10-01", 48.5)]
+    with pytest.raises(ValueError):
+        f.parse_alberta("[]", "WCS")
+    monkeypatch.setattr(f, "get", lambda url, **_: text)
+    monkeypatch.setattr(f, "closes", lambda s: [("2026-12-24", 60.0)])
+    assert energy.update() == []
+    page = c.get("/energy/").text
+    assert "average for October 2026" in page and "$12.50 below WTI" in page and "−3.0%" in page
+    assert "Oct 2026 average" in c.get("/screen/ipad").text
 
 
 def test_inflation(c, monkeypatch):

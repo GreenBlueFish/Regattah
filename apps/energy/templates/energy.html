@@ -5,9 +5,9 @@
 {% include "watch_failed.html" %}
 {% for name, unit, rows in tables %}<h2>{{ name }}</h2>
 <table style="margin-bottom:28px"><tr><th>Region</th><th class="wide">Last 3 months</th><th>{{ unit }}</th><th>Day</th><th class="wide">Month</th></tr>
-{% for r in rows %}<tr><td><b>{{ r.name }}</b><small>{{ r.note }}</small>{% if r.value is not none %}<small>{{ r.day|day }}</small>{% endif %}</td>
-{% if r.value is not none %}<td class="wide">{{ cells.spark(r) }}</td><td><b>{{ r.value|usd }}</b></td>{{ cells.changes(r) }}
+{% for r in rows %}<tr><td><b>{{ r.name }}</b><small>{{ r.note }}</small>{% if r.value is not none and not r.monthly %}<small>{{ r.day|day }}</small>{% endif %}</td>
+{% if r.value is not none %}<td class="wide">{% if r.spark %}{{ cells.spark(r) }}{% endif %}</td><td><b>{{ r.value|usd }}</b></td>{{ cells.changes(r) }}
 {% else %}<td colspan="4">No price yet</td>{% endif %}</tr>{% endfor %}</table>{% endfor %}
 <form method="post" action="/energy/refresh"><button>Update prices now</button></form>
-<p class="hint" style="margin-top:18px">These are delayed futures prices for the next delivery month. A jump at the start of a month can just be the switch to the next contract.</p>
+<p class="hint" style="margin-top:18px">Western Canadian Select is a monthly average from the Government of Alberta, so it runs a month or two behind. The rest are delayed futures prices for the next delivery month. A jump at the start of a month can just be the switch to the next contract.</p>
 {% endblock %}
