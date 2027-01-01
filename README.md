@@ -3,7 +3,8 @@
 A small hub for a Raspberry Pi that runs little apps and shows them on wall screens.
 
 - **Balance**: what your money is worth now. You type in deposits, withdrawals and interest rate changes with their dates, and it compounds on the 1st of every month, on the month-end balance. It also shows the effective annual rate for each year.
-- **Stocks**: the tickers you follow, and a list each weekday at 7:30 am of the ones that did something unusual.
+- **Portfolio**: what you've really invested, beside a pretend set for trying ideas out. Works with stocks and funds priced in Canadian or US dollars, and counts dividends, splits and the exchange rate.
+- **Stocks**: the stocks, index funds and indexes you follow, and a list each weekday at 7:30 am of the ones that did something unusual.
 - **Metals**: copper and aluminum prices for North America, Europe, China and South America, updated five times each weekday.
 - **Energy**: oil (including Western Canadian Select, monthly), natural gas and wholesale gasoline for North America and Europe.
 - **Inflation**: Canadian and US consumer price inflation, with core rates and a month-by-month table.

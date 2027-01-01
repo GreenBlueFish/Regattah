@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% macro svg(c, h, label, a, b, dash="7 4") %}<div style="position:relative;padding-left:{{ 48 if h == 200 else 66 }}px"><svg viewBox="0 0 800 {{ h }}" width="100%" height="{{ h }}" preserveAspectRatio="none" role="img" aria-label="{{ label }}" style="display:block;overflow:visible">
+{% for v, y in c.grid %}<path d="M0 {{ y }}H800" stroke="{{ "#8a9ba7" if v == 0 else "#cfdae2" }}" vector-effect="non-scaling-stroke"/>{% endfor %}
+<polyline points="{{ c.lines[1] }}" fill="none" stroke="{{ b }}" stroke-width="2.5" stroke-dasharray="{{ dash }}" vector-effect="non-scaling-stroke"/><polyline points="{{ c.lines[0] }}" fill="none" stroke="{{ a }}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+{% for v, y in c.grid %}<small style="position:absolute;left:0;top:{{ y - 12 }}px">{% if h == 200 %}{{ "%g"|format(v) }}%{% else %}${{ "{:,.0f}".format(v) }}{% endif %}</small>{% endfor %}</div>{% endmacro %}
+{% macro key(colour, text, dash=False) %}<span style="white-space:nowrap;margin-right:18px"><svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="{{ colour }}" stroke-width="3"{% if dash %} stroke-dasharray="7 4"{% endif %}/></svg> {{ text }}</span>{% endmacro %}
+{% block body %}
+<div class="title">{{ flag(app.title) }}<h1>{{ app.title }}</h1></div>
+{% if failed %}<p class="msg bad">The last update failed for: {{ failed|join(", ")|replace("CAD=X", "the US dollar rate") }}. Those figures are older.</p>{% endif %}
+{% if any %}
+<table style="margin-bottom:24px"><tr><th></th><th>Worth now</th><th>You put in</th><th>Gain</th></tr>
+{% for b in books %}<tr><td><b>{{ b.title }}</b>{% if b.yearly is not none %}<small>{{ b.yearly|pct }} a year so far</small>{% endif %}</td>{% if b.trades %}<td><b>{{ b.worth|money }}</b></td><td>{{ b.put_in|money }}</td><td class="{{ "dn" if b.gain < 0 else "up" }}">{{ b.gain|sign }}<small>{{ b.pct|pct }}</small></td>{% else %}<td colspan="3">Nothing here yet</td>{% endif %}</tr>{% endfor %}</table>
+{% if chart %}<h2>Real against pretend</h2>
+<p>{{ key("#0b56a0", "Real " ~ ends[0]|pct) }}{{ key("#b04a00", "Pretend " ~ ends[1]|pct, True) }}</p>
+{{ svg(chart, 200, "Growth of the real and pretend investments in percent", "#0b56a0", "#b04a00") }}
+<p class="hint" style="margin:10px 0 28px">Growth since {{ both.start|day }}, when both had money in. Adding or taking out money doesn't move these lines, so it's a fair comparison even if the amounts are different.</p>{% endif %}
+{% endif %}
+
+<div class="panel" id="form"><h2>{{ "Edit entry" if edit else "Add a purchase or sale" }}</h2>
+{% if err %}<p class="err" role="alert">{{ err }}</p>{% endif %}
+<form method="post" action="/portfolio/save">{% if edit %}<input type="hidden" name="id" value="{{ edit }}">{% endif %}
+<fieldset class="modes">{% for k, t in BOOKS.items() %}<label><input type="radio" name="book" value="{{ k }}"{% if form.book == k %} checked{% endif %}>{{ t }}</label>{% endfor %}</fieldset>
+<fieldset class="modes">{% for k, t in (("buy", "Bought"), ("sell", "Sold")) %}<label><input type="radio" name="kind" value="{{ k }}"{% if form.kind == k %} checked{% endif %}>{{ t }}</label>{% endfor %}</fieldset>
+<div class="field two"><label>Ticker<input type="text" name="symbol" maxlength="15" autocapitalize="characters" autocomplete="off" autocorrect="off" placeholder="VOO or XIU.TO" value="{{ form.symbol }}"></label><label>Date<input type="date" name="date" min="{{ min }}" max="{{ max }}" value="{{ form.date }}"></label></div>
+<div class="field two"><label>Canadian dollars<input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="1000" value="{{ form.amount }}"></label><label>Shares<input type="text" name="shares" inputmode="decimal" autocomplete="off" placeholder="Optional" value="{{ form.shares }}"></label></div>
+<label class="ck" id="f-all"><input type="checkbox" name="all" value="1"{% if form.all %} checked{% endif %}> Sold all of it</label>
+<div class="field"><label>Note, optional<input type="text" name="note" maxlength="80" autocomplete="off" value="{{ form.note or "" }}"></label></div>
+<p class="hint">Fill in either dollars or shares, and the other is worked out from that day's closing price. For real purchases, fill in both from your broker's receipt, so fees and their exchange rate are counted.</p>
+<button class="go">{{ "Save changes" if edit else "Save" }}</button>{% if edit %} <a href="/portfolio/">Cancel</a>{% endif %}</form>
+{% if edit %}<form method="post" action="/portfolio/delete" style="margin-top:14px"><input type="hidden" name="id" value="{{ edit }}"><button class="quiet">Delete this entry</button></form>{% endif %}
+</div>
+<script>
+// "Sold all of it" only makes sense for a sale.
+(function () {
+  var kinds = document.getElementsByName('kind'), all = document.getElementById('f-all');
+  function pick() { all.style.display = kinds[1].checked ? '' : 'none'; }
+  for (var i = 0; i < kinds.length; i++) kinds[i].addEventListener('change', pick);
+  pick();
+})();
+</script>
+
+{% for b in books if b.trades %}<h2 style="margin-top:34px">{{ b.title }} investments</h2>
+{% if b.chart %}<p>{{ key("#0b56a0", "Worth") }}{{ key("#5d6f7b", "You put in", True) }}</p>
+{{ svg(b.chart, 180, b.title ~ " investments: what they were worth and what you put in, over time", "#0b56a0", "#5d6f7b") }}
+<p class="hint" style="margin:10px 0 18px">{{ b.chart.start|day }} to today{% if b.dividends %}. Dividends aren't in this line, but they are in the gain{% endif %}.</p>{% endif %}
+<table><tr><th>Fund</th><th>Worth</th><th>Gain</th></tr>
+{% for p in b.holdings %}<tr><td><b>{{ p.symbol }}</b><small>{{ p.name }}</small><small>{% if p.shares %}{{ p.shares|count }} shares at {{ p.price[1]|money }} {{ p.currency }} on {{ p.price[0]|day }}{% else %}All sold{% endif %}</small>{% if p.dividends %}<small>{{ p.dividends|money }} in dividends</small>{% endif %}</td><td>{{ p.worth|money }}</td><td class="{{ "dn" if p.gain < 0 else "up" }}">{{ p.gain|sign }}<small>{{ p.pct|pct }}</small></td></tr>{% endfor %}</table>
+<details style="margin-top:10px"><summary>Purchases and sales ({{ b.trades|length }})</summary><table>{% for t in b.trades %}<tr><td>{{ "Bought" if t.kind == "buy" else "Sold" }} {{ t.shares|count }} {{ t.symbol }}{% if t.note %}: {{ t.note }}{% endif %}<small>{{ t.date|day }}, <a href="/portfolio/?edit={{ t.id }}#form">edit</a></small></td><td>{{ t.amount|money }}</td></tr>{% endfor %}</table></details>{% endfor %}
+{% if any %}<form method="post" action="/portfolio/refresh" style="margin:26px 0 0"><button>Update prices now</button></form>{% endif %}
+<p class="hint" style="margin-top:18px">Everything is in Canadian dollars, so US funds also move with the exchange rate. Gains include dividends, counted as cash and not put back in. Taxes aren't counted.{% if index %} Tickers starting with ^ are indexes, which leave out dividends, so a fund that follows one usually does a bit better than it shows here.{% endif %}</p>
+{% endblock %}

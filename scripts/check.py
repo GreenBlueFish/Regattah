@@ -33,5 +33,12 @@ check("Yahoo direct (fallback), SHOP.TO", lambda: stock(sources.from_yahoo, "SHO
 check("yfinance, AAPL", lambda: stock(sources.from_yfinance, "AAPL"))
 for name, fetch in [*inflation.FEEDS.values(), *metals.FEEDS.values(), *energy.FEEDS.values()]:
     check(name, lambda: "{1:,.2f} on {0}".format(*fetch()[-1]))
+def history(symbol):
+    d = sources.fetch(symbol, "2010-01-01")
+    return f"{d['bars'][0][0]} to {d['bars'][-1][0]}, {len(d['dividends'])} dividends, {d['currency']}"
+
+
+for symbol in ("VOO", "XIU.TO", "CAD=X"):
+    check(f"Portfolio history, {symbol}", lambda: history(symbol))
 print("\nIf yfinance is OK, a failed Yahoo direct line doesn't matter." if bad else "\nEverything answered.")
 sys.exit(bool(bad))

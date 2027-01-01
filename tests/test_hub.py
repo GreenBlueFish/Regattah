@@ -10,7 +10,7 @@ os.environ["HUB_DATA"] = tempfile.mkdtemp()
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from apps import balance, cpi, energy, metals, stocks  # noqa: E402
+from apps import balance, cpi, energy, metals, portfolio, stocks  # noqa: E402
 from hub import App, auth, main  # noqa: E402
 
 PW = "a long test password"
@@ -28,7 +28,7 @@ def yahoo(closes, vols=None, name="Test Co"):
 
 @pytest.fixture
 def c(monkeypatch):
-    for a, tables in ((balance.app, ("entries",)), (stocks.app, ("tickers", "bars", "mornings")), *((x.app, ("points", "status")) for x in (metals, energy, cpi))):
+    for a, tables in ((balance.app, ("entries",)), (portfolio.app, ("trades", "funds", "bars", "events")), (stocks.app, ("tickers", "bars", "mornings")), *((x.app, ("points", "status")) for x in (metals, energy, cpi))):
         with a.db() as con:
             for t in tables:
                 con.execute(f"DELETE FROM {t}")
@@ -195,11 +195,11 @@ def test_price_routes(monkeypatch):
     p = stocks.sources
 
     def fail(e):
-        def f(_):
+        def f(*_):
             raise e
         return f
     good, busy = {"bars": [1]}, RuntimeError("429")
-    for first, second, want in ((lambda s: good, fail(busy), good), (fail(ImportError()), lambda s: good, good),
+    for first, second, want in ((lambda *_: good, fail(busy), good), (fail(ImportError()), lambda *_: good, good),
                                 (fail(p.NotFound()), fail(busy), p.NotFound), (fail(busy), fail(p.NotFound()), p.NotFound), (fail(busy), fail(busy), RuntimeError)):
         monkeypatch.setattr(p, "from_yfinance", first)
         monkeypatch.setattr(p, "from_yahoo", second)
@@ -301,9 +301,102 @@ def test_inflation(c, monkeypatch):
 
 
 def test_empty_pages(c):
-    for path in ("/balance/", "/stocks/", "/metals/", "/energy/", "/cpi/", "/screen/ipad"):
+    for path in ("/balance/", "/stocks/", "/portfolio/", "/metals/", "/energy/", "/cpi/", "/screen/ipad"):
         r = c.get(path)
         assert r.status_code == 200 and "hit an error" not in r.text, path
+
+
+def fund(bars, currency="CAD", dividends=(), splits=(), name="Fund"):
+    return dict(name=name, currency=currency, bars=[(d, v, 1) for d, v in bars], dividends=list(dividends), splits=list(splits))
+
+
+def test_price_events():
+    t = lambda day: int(datetime.fromisoformat(day + "T14:30:00+00:00").timestamp())  # noqa: E731
+    d = json.loads(yahoo([10.0, 11.0]))
+    d["chart"]["result"][0]["events"] = {"dividends": {"1": {"amount": .5, "date": t("2026-01-03")}},
+                                         "splits": {"2": {"date": t("2026-01-02"), "numerator": 2, "denominator": 1}}}
+    out = stocks.sources.parse(json.dumps(d))
+    assert out["dividends"] == [("2026-01-03", .5)] and out["splits"] == [("2026-01-02", 2)]
+    assert stocks.sources.parse(yahoo([10.0]))["dividends"] == []
+
+
+def test_portfolio_maths():
+    b = portfolio.book
+    trade = lambda kind, sym, n, amount, day, i=0: dict(kind=kind, symbol=sym, shares=n, amount=amount, date=day, created=i)  # noqa: E731
+    days = ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08"]
+    f = lambda closes, **k: {**fund([], **k), "bars": list(zip(days, closes))}  # noqa: E731
+    # A US fund: price and exchange rate both move
+    r = b.run([trade("buy", "U", 10, 1400, days[0])], {"U": f([100, 100, 110, 110], currency="USD")}, [(days[0], 1.4), (days[3], 1.5)], days[3])
+    assert abs(r["worth"] - 1650) < 1e-9 and abs(r["gain"] - 250) < 1e-9
+    # Dividends go to shares held before the day, and a split changes nothing about the worth
+    fu = {"C": f([50, 50, 50, 50], dividends=[(days[1], 1.0)], splits=[(days[2], 2.0)])}
+    assert b.paid(fu["C"], [], days[0]) == (100, days[0])  # the real price before the 2-for-1
+    r = b.run([trade("buy", "C", 10, 1000, days[0]), trade("buy", "C", 10, 1000, days[1], 1)], fu, [], days[3])
+    assert r["worth"] == 2000 and r["dividends"] == 20 and r["gain"] == 20 and r["holdings"][0]["shares"] == 40
+    # Growth doesn't care when money goes in. Worth and gain do.
+    fu = {"C": f([10, 20, 20, 30])}
+    a = b.run([trade("buy", "C", 1, 10, days[0])], fu, [], days[3])
+    z = b.run([trade("buy", "C", 1, 10, days[0]), trade("buy", "C", 100, 2000, days[1], 1)], fu, [], days[3])
+    assert abs(a["history"][-1][3] - 3) < 1e-9 and abs(z["history"][-1][3] - 3) < 1e-9
+    # Selling half keeps half the cost, and selling it all leaves the gain
+    r = b.run([trade("buy", "C", 10, 100, days[0]), trade("sell", "C", 5, 100, days[1], 1)], fu, [], days[3])
+    assert r["worth"] == 150 and r["put_in"] == 0 and r["gain"] == 150 and r["holdings"][0]["gain"] == 150
+    r = b.run([trade("buy", "C", 10, 100, days[0]), trade("sell", "C", 10, 200, days[1], 1)], fu, [], days[3])
+    assert r["worth"] == 0 and r["gain"] == 100 and abs(r["history"][-1][3] - 2) < 1e-9
+    assert b.oversold([trade("buy", "C", 1, 10, days[1]), trade("sell", "C", 1, 10, days[0], 1)], fu)
+    # Comparing starts when both have money in
+    later = b.run([trade("buy", "C", 1, 20, days[1])], fu, [], days[3])
+    both = b.compare(a["history"], later["history"])
+    assert both["start"] == days[1] and [round(x[-1][1], 6) for x in both["lines"]] == [50, 50]
+    assert b.compare(a["history"], []) is None and b.yearly(a["history"]) is None
+
+
+def test_portfolio_pages(c, monkeypatch):
+    monkeypatch.setattr(portfolio, "today", lambda: date(2026, 1, 9))
+    week = ["2025-12-31", "2026-01-02", "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08"]
+    feed = {"VOO": fund(list(zip(week, [500, 500, 505, 510, 515, 550])), "USD", [("2026-01-06", 2.0)]),
+            "XIU.TO": fund(list(zip(week, [40, 40, 40, 41, 41, 42]))), "^GSPC": fund(list(zip(week, [5000] * 6)), "USD"),
+            "LON.L": fund([(week[0], 5)], "GBp"), "CAD=X": fund([(d, 1.4) for d in week])}
+    calls = []
+
+    def get(s, start=None):
+        calls.append(s)
+        assert start
+        if s not in feed:
+            raise stocks.sources.NotFound(s)
+        return feed[s]
+    monkeypatch.setattr(portfolio.prices, "fetch", get)
+    save = lambda **d: c.post("/portfolio/save", data=d)  # noqa: E731
+    r = save(book="pretend", kind="buy", symbol="voo", amount="$7,000", date="2026-01-01")  # a holiday
+    assert "bought 10 VOO for $7,000.00" in r.text and "used Dec 31, 2025" in r.text
+    assert "bought 25 XIU.TO" in save(book="real", kind="buy", symbol="XIU.TO", amount="1000", date="2026-01-05").text
+    assert calls == ["VOO", "CAD=X", "XIU.TO"]  # no exchange rate needed for a Canadian fund
+    bs, _ = portfolio.books()
+    assert abs(bs["pretend"]["worth"] - 7700) < 1e-6 and abs(bs["pretend"]["gain"] - 728) < 1e-6
+    assert abs(bs["real"]["gain"] - 50) < 1e-6
+    page = c.get("/portfolio/").text
+    assert "Real against pretend" in page and "$28.00 in dividends" in page and "$7,700.00" in c.get("/screen/ipad").text
+    for bad, why in (({"symbol": "NOPE"}, "find NOPE"), ({"symbol": "<x>"}, "Type a ticker"), ({"amount": ""}, "Either one"), ({"amount": "nan"}, "plain numbers"),
+                     ({"date": "2026-01-10"}, "Pick a date"), ({"date": "2025-06-01"}, "no price"), ({"symbol": "LON.L"}, "Only Canadian and US"),
+                     ({"shares": "35"}, "a share"), ({"kind": "sell", "amount": "9000"}, "selling more"), ({"book": "x"}, "Pick real")):
+        r = save(**{"book": "real", "kind": "buy", "symbol": "XIU.TO", "amount": "1000", "date": "2026-01-06", **bad})
+        assert r.status_code == 400 and why in r.text, bad
+    # Both numbers from a receipt are kept as they are, and the fee shows up as a loss
+    save(book="real", kind="buy", symbol="XIU.TO", amount="419.95", shares="10", date="2026-01-06")
+    t = max(portfolio.trades("real"), key=lambda t: t["id"])
+    assert (t["shares"], t["amount"]) == (10, 419.95)
+    assert "sold 35 XIU.TO for $1,470.00" in save(book="real", kind="sell", symbol="XIU.TO", all="1", date="2026-01-08").text
+    assert "All sold" in c.get("/portfolio/").text
+    assert c.post("/portfolio/delete", data={"id": t["id"]}).status_code == 400  # it was sold later
+    assert "Edit entry" in c.get(f"/portfolio/?edit={t['id']}").text
+    assert save(id=t["id"], book="pretend", kind="buy", symbol="XIU.TO", amount="419.95", shares="10", date="2026-01-06").status_code == 400
+    save(id=t["id"], book="real", kind="buy", symbol="XIU.TO", amount="430", shares="10", date="2026-01-06", note="<i>")
+    assert "&lt;i&gt;" in c.get("/portfolio/").text and len(portfolio.trades()) == 4
+    save(book="pretend", kind="buy", symbol="^GSPC", amount="700", date="2026-01-08")
+    assert "leave out dividends" in c.get("/portfolio/").text
+    monkeypatch.setattr(portfolio.prices, "fetch", lambda *_: 1 / 0)  # source down: keep the last prices and say so
+    assert "No prices could be updated" in c.post("/portfolio/refresh").text
+    assert "The last update failed for" in c.get("/portfolio/").text and portfolio.books()[0]["pretend"]["worth"] > 7000
 
 
 def test_screens(c):
@@ -335,7 +428,7 @@ def test_failed_job_shows_on_home(c):
 
 def test_backup(c):
     main.backup()
-    assert {f.name for f in (Path(os.environ["HUB_DATA"]) / "backups").glob("*/*")} >= {"balance.db", "cpi.db", "energy.db", "hub.db", "metals.db", "stocks.db"}
+    assert {f.name for f in (Path(os.environ["HUB_DATA"]) / "backups").glob("*/*")} >= {"balance.db", "cpi.db", "energy.db", "hub.db", "metals.db", "portfolio.db", "stocks.db"}
 
 
 def test_template_app_works(c):

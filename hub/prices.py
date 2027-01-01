@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range=1y&interval=1d"
+URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?interval=1d&events=div%2Csplit&"
 AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 
 
@@ -35,12 +35,20 @@ def parse(text):
             bars[datetime.fromtimestamp(t + offset, timezone.utc).date().isoformat()] = (float(close), int(vol or 0))
     if not bars:
         raise NotFound("no prices")
+    events = r.get("events") or {}
+    day = lambda e: datetime.fromtimestamp(e["date"] + offset, timezone.utc).date().isoformat()  # noqa: E731
     return dict(name=meta.get("longName") or meta.get("shortName") or meta["symbol"], currency=meta.get("currency") or "",
-                bars=[(d, *bars[d]) for d in sorted(bars)])
+                bars=[(d, *bars[d]) for d in sorted(bars)],
+                dividends=sorted((day(e), float(e["amount"])) for e in (events.get("dividends") or {}).values()),
+                splits=sorted((day(e), e["numerator"] / e["denominator"]) for e in (events.get("splits") or {}).values()))
 
 
-def from_yahoo(symbol):
-    req = urllib.request.Request(URL.format(urllib.parse.quote(symbol)), headers={"User-Agent": AGENT})
+def from_yahoo(symbol, start=None):
+    span = "range=1y"
+    if start:
+        first = datetime.fromisoformat(start).replace(tzinfo=timezone.utc)
+        span = f"period1={int(first.timestamp())}&period2={int(datetime.now(timezone.utc).timestamp())}"
+    req = urllib.request.Request(URL.format(urllib.parse.quote(symbol)) + span, headers={"User-Agent": AGENT})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return parse(r.read().decode())
@@ -50,25 +58,34 @@ def from_yahoo(symbol):
         raise
 
 
-def from_yfinance(symbol):
+def from_yfinance(symbol, start=None):
     import yfinance
     t = yfinance.Ticker(symbol)
-    h = t.history(period="1y", auto_adjust=False)
+    h = t.history(auto_adjust=False, **({"start": start} if start else {"period": "1y"}))
     if h.empty:
         raise NotFound(f"no prices for {symbol}")
     m = t.history_metadata or {}
+
+    def events(h, column):
+        return [(d.date().isoformat(), float(v)) for d, v in zip(h.index, h[column]) if v > 0] if column in h else []
     bars = [(d.date().isoformat(), float(c), int(v or 0)) for d, c, v in zip(h.index, h["Close"], h["Volume"]) if c == c]
-    return dict(name=m.get("longName") or m.get("shortName") or symbol, currency=m.get("currency") or "", bars=bars)
+    return dict(name=m.get("longName") or m.get("shortName") or symbol, currency=m.get("currency") or "", bars=bars,
+                dividends=events(h, "Dividends"), splits=events(h, "Stock Splits"))
 
 
-def fetch(symbol):
-    """-> {"name", "currency", "bars": [(day, close, volume), ...] oldest first}"""
+def fetch(symbol, start=None):
+    """The last year, or everything since start (an ISO day).
+
+    -> {"name", "currency", "bars": [(day, close, volume), ...], "dividends": [(day, per share), ...],
+        "splits": [(day, new shares for each old one), ...]}, all oldest first.
+    Closes and dividends are in today's shares: a split rewrites the older ones.
+    """
     try:
-        return from_yfinance(symbol)
+        return from_yfinance(symbol, start)
     except Exception as e:
         first = e
     try:
-        return from_yahoo(symbol)
+        return from_yahoo(symbol, start)
     except NotFound:
         raise
     except Exception:

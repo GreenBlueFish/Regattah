@@ -1,0 +1,2 @@
+{% if books %}<table>{% for b in books %}<tr><td>{{ b.title }}</td><td>{{ b.worth|money }}</td><td class="{{ "dn" if b.gain < 0 else "up" }}">{{ b.pct|pct }}<small>{{ b.gain|sign }}</small></td></tr>{% endfor %}</table>
+<p><small>Canadian dollars</small></p>{% else %}<p>No investments yet. Tap to add one.</p>{% endif %}

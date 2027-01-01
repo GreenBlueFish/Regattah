@@ -8,7 +8,7 @@ from fastapi import Form
 from hub import App, now, prices as sources, today
 
 log = logging.getLogger("stocks")
-app = App(__name__, "Stocks", "The tickers you follow, and a morning list", order=20)
+app = App(__name__, "Stocks", "Stocks and index funds you follow, and a morning list", order=20)
 app.schema = """
 CREATE TABLE IF NOT EXISTS tickers(symbol TEXT PRIMARY KEY, name TEXT, currency TEXT, updated TEXT, error TEXT);
 CREATE TABLE IF NOT EXISTS bars(symbol TEXT, day TEXT, close REAL, volume INTEGER, PRIMARY KEY(symbol, day));

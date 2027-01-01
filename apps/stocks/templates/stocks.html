@@ -12,9 +12,9 @@
 {% for v, c in ((r.d1, ""), (r.d5, ""), (r.d21, "wide")) %}<td class="{{ c }} {{ "" if v is none else "dn" if v < 0 else "up" }}">{{ "–" if v is none else v|pct }}</td>{% endfor %}
 {% else %}<td colspan="5">No prices yet</td>{% endif %}</tr>{% endfor %}</table>
 <form method="post" action="/stocks/refresh" style="margin:16px 0 26px"><button>Update prices now</button></form>
-{% else %}<p>Add the tickers you want to follow. Prices update at 7:30 every weekday morning.</p>{% endif %}
-<div class="panel"><h2>Follow a stock</h2><form method="post" action="/stocks/add"><div class="field"><label>Tickers, separated by commas<input type="text" name="symbols" autocapitalize="characters" autocomplete="off" autocorrect="off" placeholder="AAPL, SHOP.TO"></label></div><button class="go">Follow</button></form>
-<p class="hint" style="margin:12px 0 0">Toronto stocks end in .TO.</p>
+{% else %}<p>Add the stocks and index funds you want to follow. Prices update at 7:30 every weekday morning.</p>{% endif %}
+<div class="panel"><h2>Follow a stock or fund</h2><form method="post" action="/stocks/add"><div class="field"><label>Tickers, separated by commas<input type="text" name="symbols" autocapitalize="characters" autocomplete="off" autocorrect="off" placeholder="AAPL, SHOP.TO"></label></div><button class="go">Follow</button></form>
+<p class="hint" style="margin:12px 0 0">Anything listed in Toronto ends in .TO, including funds, like XIU.TO. Indexes themselves start with ^, like ^GSPC for the S&amp;P 500 and ^GSPTSE for the TSX.</p>
 {% if rows %}<details style="margin-top:12px"><summary>Stop following a stock</summary>{% for r in rows %}<form method="post" action="/stocks/remove" style="padding:7px 0"><input type="hidden" name="symbol" value="{{ r.symbol }}"><button class="quiet">Remove {{ r.symbol }}</button></form>{% endfor %}</details>{% endif %}</div>
 {% if days %}<h2>Past mornings</h2><p>{% for d in days %}<a href="/stocks/morning/{{ d }}">{{ d|day }}</a>{% if not loop.last %} &nbsp; {% endif %}{% endfor %}</p>{% endif %}
 {% endblock %}
